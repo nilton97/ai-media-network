@@ -1,0 +1,11 @@
+@page "/erro"
+@page "/sem-acesso"
+@layout PlainLayout
+@attribute [AllowAnonymous]
+@inject NavigationManager Nav
+<PageTitle>Não foi possível</PageTitle>
+<div class="card login">
+    @if (Nav.Uri.Contains("sem-acesso")) { <h1>Sem permissão</h1><p>O teu papel não permite esta ação. Pede a um administrador.</p> }
+    else { <h1>Algo falhou</h1><p>O erro ficou registado. Volta atrás e tenta de novo.</p> }
+    <a class="button" href="/">Voltar ao painel</a>
+</div>

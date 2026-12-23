@@ -1,0 +1,36 @@
+@page "/tendencias"
+<PageTitle>Tendências</PageTitle>
+<h1>Tendências</h1>
+<form class="filters" method="get"><label>Nicho<select name="nicho">@foreach (var n in niches) { <option value="@n.Id" selected="@(n.Id == niche?.Id)">@n.Name</option> }</select></label><button class="quiet">Ver</button></form>
+@if (niche is not null)
+{
+    <AuthorizeView Policy="Editar"><form method="post" action="/acoes/nichos/@niche.Id/pesquisar" class="bar"><AntiforgeryToken /><button disabled="@(niche.FeedUrls.Count == 0)">Pesquisar agora</button><span>@(niche.FeedUrls.Count == 0 ? "Este nicho ainda não tem fontes." : $"{niche.FeedUrls.Count} fontes configuradas.") <a href="/nichos/@niche.Id">Gerir fontes</a></span></form></AuthorizeView>
+    @if (topics.Count == 0) { <p class="empty">Sem temas novos. Pesquisa as fontes ou cria um tema em baixo.</p> }
+    @foreach (var t in topics)
+    {
+        <article class="card topic"><div><h2>@t.Title</h2><p>@(t.Summary.Length > 240 ? t.Summary[..240] + "…" : t.Summary)</p>
+            <p class="meta">@foreach (var s in t.Sources.Take(4)) { <a href="@s.Url" rel="noopener noreferrer" target="_blank">@(new Uri(s.Url).Host)</a> }</p></div>
+            <dl><div><dt>Pontuação</dt><dd>@Names.Number(t.Score * 100)</dd></div><div><dt>Relevância</dt><dd>@Names.Number(t.Relevance * 100)</dd></div><div><dt>Atualidade</dt><dd>@Names.Number(t.Freshness * 100)</dd></div><div><dt>Confiança</dt><dd>@Names.Number(t.Confidence * 100)</dd></div></dl>
+            <AuthorizeView Policy="Editar"><div class="bar"><form method="post" action="/acoes/temas/@t.Id/produzir"><AntiforgeryToken /><select name="destino" aria-label="Canal e programa">@foreach (var d in destinations) { <option value="@d.ChannelId|@d.ProgramId">@d.Program!.Name</option> }</select><button disabled="@(destinations.Count == 0)">Produzir</button></form>
+            <form method="post" action="/acoes/temas/@t.Id/descartar"><AntiforgeryToken /><button class="quiet">Descartar</button></form></div></AuthorizeView></article>
+    }
+    <AuthorizeView Policy="Editar"><section><h2>Criar um tema</h2>
+    <form method="post" action="/acoes/temas" class="stack"><AntiforgeryToken /><input type="hidden" name="NicheId" value="@niche.Id" />
+        <label>Título<input name="Title" minlength="8" maxlength="300" required /></label><label>Resumo<textarea name="Summary" rows="2"></textarea></label>
+        <label>Fontes, uma por linha<textarea name="Sources" rows="3" placeholder="https://" required></textarea></label><button>Criar tema</button></form></section></AuthorizeView>
+}
+@code {
+    [SupplyParameterFromQuery(Name = "nicho")] public string? NicheText { get; set; }
+    private List<Niche> niches = [];
+    private Niche? niche;
+    private List<Topic> topics = [];
+    private List<ChannelProgram> destinations = [];
+    protected override async Task OnInitializedAsync()
+    {
+        niches = await Db.Niches.AsNoTracking().OrderBy(n => n.LaunchWave).ThenBy(n => n.Name).ToListAsync();
+        niche = (Guid.TryParse(NicheText, out var g) ? niches.FirstOrDefault(n => n.Id == g) : null) ?? niches.FirstOrDefault();
+        if (niche is null) return;
+        topics = await Db.Topics.AsNoTracking().Where(t => t.NicheId == niche.Id && t.Status == TopicStatus.New).OrderByDescending(t => t.Score).Take(30).ToListAsync();
+        destinations = await Db.ChannelPrograms.AsNoTracking().Include(x => x.Program).Where(x => x.Channel!.NicheId == niche.Id).ToListAsync();
+    }
+}

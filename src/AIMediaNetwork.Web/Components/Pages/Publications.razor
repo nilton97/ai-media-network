@@ -1,0 +1,14 @@
+@page "/publicacoes"
+<PageTitle>Publicações</PageTitle>
+<h1>Publicações</h1>
+@if (items.Count == 0) { <p class="empty">Ainda não há publicações.</p> }
+else
+{
+    <div class="scroll"><table><thead><tr><th>Episódio</th><th>Canal</th><th>Emissão</th><th>Estado</th><th>Ligação</th></tr></thead><tbody>
+    @foreach (var j in items) { <tr><td><a href="/episodios/@j.EpisodeId">@j.Episode!.Title</a></td><td>@j.Episode.Channel!.Name</td><td class="num">@Names.When(j.PublishAt)</td><td><Status Value="j.Status" /></td><td>@if (j.Url != "") { <a href="@j.Url" rel="noopener noreferrer" target="_blank">Ver no YouTube</a> }</td></tr> }
+    </tbody></table></div>
+}
+@code {
+    private List<PublishingJob> items = [];
+    protected override async Task OnInitializedAsync() => items = await Db.PublishingJobs.AsNoTracking().Include(j => j.Episode).ThenInclude(e => e!.Channel).OrderByDescending(j => j.CreatedAt).Take(100).ToListAsync();
+}

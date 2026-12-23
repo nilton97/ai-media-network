@@ -1,0 +1,19 @@
+@page "/entrar"
+@layout PlainLayout
+@attribute [AllowAnonymous]
+@inject IHttpContextAccessor Http
+<PageTitle>Entrar</PageTitle>
+<form method="post" action="/entrar" class="card login">
+    <AntiforgeryToken />
+    <h1><span class="dot"></span>AI Media Network</h1>
+    @if (message is { } m) { <p class="flash @m.Kind" role="alert">@m.Text</p> }
+    <input type="hidden" name="returnUrl" value="@ReturnUrl" />
+    <label>Email<input name="email" type="email" autocomplete="username" required autofocus /></label>
+    <label>Palavra-passe<input name="password" type="password" autocomplete="current-password" required /></label>
+    <button>Entrar</button>
+</form>
+@code {
+    [SupplyParameterFromQuery(Name = "ReturnUrl")] public string? ReturnUrl { get; set; }
+    private (string Kind, string Text)? message;
+    protected override void OnInitialized() { if (Http.HttpContext is { } h) message = Flash.Take(h); }
+}

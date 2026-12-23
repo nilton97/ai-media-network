@@ -1,0 +1,121 @@
+@page "/episodios/{Id:guid}"
+@if (episode is null) { <h1>Episódio não encontrado</h1> <p><a href="/episodios">Ver todos os episódios</a></p> }
+else {
+<PageTitle>@episode.Title</PageTitle>
+<p class="crumb"><a href="/episodios">Episódios</a> / @episode.Channel!.Name</p>
+<h1>@episode.Title</h1>
+<p class="meta"><Status Value="episode.Status" /> <span>@episode.Program!.Name</span> <span>Emissão: @Names.When(episode.PublishAt)</span> <span>Custo: @Names.Money(budget!.EpisodeSpent) de @Names.Money(budget.EpisodeLimit)</span></p>
+@if (episode.UsedSimulation) { <p class="note">Este episódio passou pelo modelo simulado. Serve para testar o processo e não pode ser publicado.</p> }
+@if (failed is not null)
+{
+    <div class="flash erro"><p><b>@Names.Of(failed.Type) parou.</b> @failed.Error</p>
+    <AuthorizeView Policy="Produzir"><form method="post" action="/acoes/etapas/@failed.Id/repetir"><AntiforgeryToken /><button>Repetir a etapa</button></form></AuthorizeView></div>
+}
+
+@if (video is not null)
+{
+    <section><h2>Vídeo</h2>
+    <video controls preload="metadata" src="/media/@video.Id" poster="@(thumbnail is null ? null : $"/media/{thumbnail.Id}")">@if (captions is not null) { <track kind="captions" srclang="pt" label="Português" src="/media/@captions.Id" default /> }</video>
+    @if (checks.Count > 0) { <ul class="checks">@foreach (var c in checks) { <li class="@(c.Passed ? "ok" : c.IsBlocking ? "erro" : "aviso")"><b>@c.Rule</b> @c.Detail</li> }</ul> }
+    </section>
+}
+
+@if (pending is { Kind: ApprovalKind.Video })
+{
+    <AuthorizeView Policy="Aprovar">
+    <section class="decide"><h2>Aprovar o vídeo</h2>
+        <form method="post" action="/acoes/aprovacoes/@pending.Id/video"><AntiforgeryToken />
+            <fieldset><legend>Contém pessoas, lugares ou acontecimentos realistas criados por IA?</legend><label class="inline"><input type="radio" name="synthetic" value="sim" required /> Sim, declarar ao YouTube</label><label class="inline"><input type="radio" name="synthetic" value="nao" /> Não</label></fieldset>
+            <fieldset><legend>É feito para crianças?</legend><label class="inline"><input type="radio" name="kids" value="sim" required /> Sim</label><label class="inline"><input type="radio" name="kids" value="nao" /> Não</label></fieldset>
+            <button>Aprovar vídeo</button>
+        </form>
+        <form method="post" action="/acoes/aprovacoes/@pending.Id/corrigir"><AntiforgeryToken />
+            <label>O que tem de mudar?<textarea name="comment" rows="3" required></textarea></label>
+            <label>Voltar a<select name="target"><option value="Production">Produção: o guião fica igual</option><option value="Script">Guião</option><option value="Dialogue">Diálogo</option></select></label>
+            <button class="quiet">Pedir correção</button>
+        </form>
+    </section>
+    </AuthorizeView>
+}
+
+@if (script is not null)
+{
+    <section>
+        <h2>Guião <small>versão @script.Number, @script.WordCount palavras, por @script.CreatedBy</small></h2>
+        @if (pending is { Kind: ApprovalKind.Script })
+        {
+            @foreach (var issue in issues) { <p class="note">Fala @issue.Line: @issue.Problem.</p> }
+            <form method="post" action="/acoes/episodios/@Id/guiao" class="script"><AntiforgeryToken />
+                <label>Título<input name="title" value="@script.Title" maxlength="100" required /></label>
+                <label>Descrição<textarea name="description" rows="3">@script.Description</textarea></label>
+                @foreach (var line in script.Lines) { <label class="line"><span>@line.Speaker@if (line.Visual.Kind != VisualKind.Studio) { <em>@(line.Visual.Kind == VisualKind.Card ? "cartão" : "cena de IA")</em> }</span><textarea name="line" rows="2" required>@line.Text</textarea></label> }
+                <AuthorizeView Policy="Editar" Context="_"><button class="quiet">Gravar alterações</button></AuthorizeView>
+            </form>
+            <AuthorizeView Policy="Aprovar" Context="_">
+            <div class="decide"><h2>Aprovar o guião</h2>
+                <form method="post" action="/acoes/aprovacoes/@pending.Id/guiao"><AntiforgeryToken />
+                    <label>A tua perspetiva<textarea name="authorNote" rows="4" minlength="@ApprovalService.MinimumAuthorNote" required>@episode.AuthorNote</textarea><small>Pelo menos @ApprovalService.MinimumAuthorNote caracteres. Para que a tua ideia entre no texto, pede primeiro uma correção ou edita as falas.</small></label>
+                    <button>Aprovar guião e produzir</button>
+                </form>
+                <form method="post" action="/acoes/aprovacoes/@pending.Id/corrigir"><AntiforgeryToken />
+                    <label>O que tem de mudar?<textarea name="comment" rows="3" required></textarea></label>
+                    <label>Voltar a<select name="target"><option value="Script">Guião</option><option value="Dialogue">Diálogo</option></select></label>
+                    <button class="quiet">Pedir correção</button>
+                </form>
+            </div>
+            </AuthorizeView>
+        }
+        else { <div class="dialogue">@foreach (var line in script.Lines) { <p><b>@line.Speaker</b> @line.Text</p> }</div> }
+        @if (episode.AuthorNote != "") { <p class="quote"><b>Perspetiva do autor.</b> @episode.AuthorNote</p> }
+    </section>
+}
+
+<section><h2>Afirmações e provas</h2>
+@if (claims.Count == 0) { <p class="empty">A investigação ainda não terminou.</p> }
+else { <ul class="claims">@foreach (var c in claims) { <li><Status Value="c.Verdict" /> @c.Text @foreach (var e in c.Evidence) { <a href="@e.Url" rel="noopener noreferrer" target="_blank">@Host(e.Url)</a> } @if (c.Verdict != ClaimVerdict.Supported) { <small>@c.Reason</small> }</li> }</ul> }
+</section>
+
+<section><h2>Percurso</h2>
+<ol class="steps">@foreach (var s in steps) { <li><span>@Names.Of(s.Type)@(s.Revision > 1 ? $" ({s.Revision}.ª vez)" : "")</span><Status Value="s.Status" /><span class="num">@(s.FinishedAt is { } f && s.StartedAt is { } b ? Duration(f - b) : "")</span>@if (s.Feedback != "") { <small>@s.Feedback</small> }</li> }</ol>
+@if (episode.Status == EpisodeStatus.InProduction) { <AuthorizeView Policy="Produzir"><form method="post" action="/acoes/episodios/@Id/cancelar" data-confirm="Cancelar este episódio? O trabalho feito fica guardado, mas o processo não continua."><AntiforgeryToken /><button class="danger">Cancelar episódio</button></form></AuthorizeView> }
+</section>
+}
+@inject CostService Costs
+@code {
+    [Parameter] public Guid Id { get; set; }
+    private Episode? episode;
+    private BudgetStatus? budget;
+    private ScriptVersion? script;
+    private ApprovalTask? pending;
+    private StepExecution? failed;
+    private MediaAsset? video, thumbnail, captions;
+    private List<StepExecution> steps = [];
+    private List<Claim> claims = [];
+    private List<QualityCheck> checks = [];
+    private List<Application.Agents.ScriptIssue> issues = [];
+
+    private record Review(List<Application.Agents.ScriptIssue> Issues);
+
+    protected override async Task OnInitializedAsync()
+    {
+        episode = await Db.Episodes.AsNoTracking().Include(e => e.Channel).Include(e => e.Program).FirstOrDefaultAsync(e => e.Id == Id);
+        if (episode is null) return;
+        budget = await Costs.StatusAsync(Id, default);
+        steps = await Db.Steps.AsNoTracking().Where(s => s.Workflow!.EpisodeId == Id).OrderBy(s => s.CreatedAt).ThenBy(s => s.Id).ToListAsync();
+        failed = steps.LastOrDefault() is { Status: StepStatus.Failed } last ? last : null;
+        script = await Db.Scripts.AsNoTracking().Where(s => s.EpisodeId == Id).OrderByDescending(s => s.Number).FirstOrDefaultAsync();
+        pending = await Db.Approvals.AsNoTracking().FirstOrDefaultAsync(a => a.EpisodeId == Id && a.Status == ApprovalStatus.Pending);
+        claims = await Db.Claims.AsNoTracking().Where(c => c.EpisodeId == Id).OrderBy(c => c.Id).ToListAsync();
+        var assets = await Db.Assets.AsNoTracking().Where(a => a.EpisodeId == Id).OrderByDescending(a => a.CreatedAt).ToListAsync();
+        video = assets.FirstOrDefault(a => a.Kind == "video");
+        thumbnail = assets.FirstOrDefault(a => a.Kind == "thumbnail");
+        captions = assets.FirstOrDefault(a => a.Kind == "legendas-web");
+        var quality = steps.LastOrDefault(s => s.Type == StepType.Quality)?.Id;
+        checks = await Db.QualityChecks.AsNoTracking().Where(c => c.StepId == quality).OrderBy(c => c.Id).ToListAsync();
+        if (steps.LastOrDefault(s => s.Type == StepType.ScriptFactCheck && s.Status == StepStatus.Completed)?.Output is { Length: > 0 } json)
+            issues = System.Text.Json.JsonSerializer.Deserialize<Review>(json, Json.Options)?.Issues ?? [];
+    }
+
+    private static string Host(string url) => Uri.TryCreate(url, UriKind.Absolute, out var u) ? u.Host : url;
+    private static string Duration(TimeSpan t) => t.TotalSeconds < 60 ? $"{t.TotalSeconds:0} s" : $"{(int)t.TotalMinutes} min {t.Seconds:00} s";
+}

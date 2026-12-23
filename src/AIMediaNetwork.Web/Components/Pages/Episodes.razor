@@ -1,0 +1,24 @@
+@page "/episodios"
+<PageTitle>Episódios</PageTitle>
+<h1>Episódios</h1>
+<form class="filters" method="get"><label>Canal<select name="canal"><option value="">Todos</option>@foreach (var c in channels) { <option value="@c.Id" selected="@(c.Id == Channel)">@c.Name</option> }</select></label><button class="quiet">Filtrar</button></form>
+@if (items.Count == 0) { <p class="empty">Ainda não há episódios. Escolhe um tema em <a href="/tendencias">Tendências</a>.</p> }
+else
+{
+    <div class="scroll"><table><thead><tr><th>Episódio</th><th>Canal</th><th>Etapa atual</th><th>Estado</th><th>Emissão</th></tr></thead>
+    <tbody>@foreach (var (e, step) in items) { <tr><td><a href="/episodios/@e.Id">@e.Title</a>@if (e.UsedSimulation) { <span class="tag">simulado</span> }</td><td>@e.Channel!.Name</td><td>@if (step is not null) { @Names.Of(step.Type) <Status Value="step.Status" /> }</td><td><Status Value="e.Status" /></td><td class="num">@Names.When(e.PublishAt)</td></tr> }</tbody></table></div>
+}
+@code {
+    [SupplyParameterFromQuery(Name = "canal")] public string? ChannelText { get; set; }
+    private Guid? Channel => Guid.TryParse(ChannelText, out var g) ? g : null;
+    private List<Channel> channels = [];
+    private List<(Episode, StepExecution?)> items = [];
+    protected override async Task OnInitializedAsync()
+    {
+        channels = await Db.Channels.AsNoTracking().OrderBy(c => c.Name).ToListAsync();
+        var episodes = await Db.Episodes.AsNoTracking().Include(e => e.Channel).Where(e => Channel == null || e.ChannelId == Channel).OrderByDescending(e => e.CreatedAt).Take(100).ToListAsync();
+        var ids = episodes.Select(e => e.Id).ToList();
+        var steps = (await Db.Steps.AsNoTracking().Include(s => s.Workflow).Where(s => ids.Contains(s.Workflow!.EpisodeId)).ToListAsync()).GroupBy(s => s.Workflow!.EpisodeId).ToDictionary(g => g.Key, g => g.MaxBy(s => s.CreatedAt));
+        items = episodes.Select(e => (e, steps.GetValueOrDefault(e.Id))).ToList();
+    }
+}

@@ -1,0 +1,43 @@
+@page "/nichos"
+@page "/nichos/{Id:guid}"
+@page "/nichos/novo"
+<PageTitle>Nichos</PageTitle>
+@if (item is null)
+{
+    <div class="head"><h1>Nichos</h1><AuthorizeView Policy="Editar"><a class="button" href="/nichos/novo">Novo nicho</a></AuthorizeView></div>
+    <div class="scroll"><table><thead><tr><th>Nicho</th><th>Vaga</th><th>Fontes</th><th>Regras</th></tr></thead><tbody>
+    @foreach (var n in all) { <tr><td><a href="/nichos/@n.Id">@n.Name</a></td><td class="num">@n.LaunchWave</td><td class="num">@n.FeedUrls.Count</td><td>@(n.IsForKids ? "infantil " : "")@(n.IsSensitive ? "sem conselhos " : "")@(n.RequiresTwoSources ? "duas fontes" : "")</td></tr> }
+    </tbody></table></div>
+}
+else
+{
+    <p class="crumb"><a href="/nichos">Nichos</a></p><h1>@(isNew ? "Novo nicho" : item.Name)</h1>
+    @if (!isNew) { <AuthorizeView Policy="Editar"><form method="post" action="/acoes/nichos/@item.Id/testar" class="bar"><AntiforgeryToken /><button class="quiet">Testar as fontes</button></form></AuthorizeView> }
+    <form method="post" action="/acoes/nichos" class="stack"><AntiforgeryToken />@if (!isNew) { <input type="hidden" name="Id" value="@item.Id" /> }
+        <label>Nome<input name="Name" value="@item.Name" required /></label>
+        <label>Descrição<textarea name="Description" rows="2">@item.Description</textarea></label>
+        <label>Público<input name="Audience" value="@item.Audience" /></label><label>Tom<input name="Tone" value="@item.Tone" /></label>
+        <label>Regra editorial<textarea name="EditorialRule" rows="2">@item.EditorialRule</textarea></label>
+        <label>Palavras-chave, separadas por vírgulas<textarea name="Keywords" rows="2">@string.Join(", ", item.Keywords)</textarea></label>
+        <label>Temas proibidos, separados por vírgulas<textarea name="ForbiddenTopics" rows="2">@string.Join(", ", item.ForbiddenTopics)</textarea></label>
+        <label>Fontes RSS ou Atom, uma por linha<textarea name="FeedUrls" rows="5" placeholder="https://">@string.Join("\n", item.FeedUrls)</textarea><small>Confirma que os termos de cada fonte permitem este uso.</small></label>
+        <label class="inline"><input type="checkbox" name="RequiresTwoSources" value="true" checked="@item.RequiresTwoSources" /> Afirmações sobre pessoas exigem duas fontes independentes</label>
+        <label class="inline"><input type="checkbox" name="IsSensitive" value="true" checked="@item.IsSensitive" /> Tema sensível: as personagens nunca dão conselhos</label>
+        <label class="inline"><input type="checkbox" name="IsForKids" value="true" checked="@item.IsForKids" /> Conteúdo infantil</label>
+        <AuthorizeView Policy="Editar"><button>Gravar</button></AuthorizeView>
+    </form>
+}
+@inject NavigationManager Nav
+@code {
+    [Parameter] public Guid? Id { get; set; }
+    private List<Niche> all = [];
+    private Niche? item;
+    private bool isNew;
+    protected override async Task OnInitializedAsync()
+    {
+        isNew = new Uri(Nav.Uri).AbsolutePath.EndsWith("/novo");
+        if (isNew) item = new Niche { Name = "" };
+        else if (Id is not null) item = await Db.Niches.AsNoTracking().FirstOrDefaultAsync(n => n.Id == Id);
+        else all = await Db.Niches.AsNoTracking().OrderBy(n => n.LaunchWave).ThenBy(n => n.Name).ToListAsync();
+    }
+}

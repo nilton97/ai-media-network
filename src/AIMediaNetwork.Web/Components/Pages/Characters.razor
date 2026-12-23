@@ -1,0 +1,28 @@
+@page "/personagens"
+<PageTitle>Personagens</PageTitle>
+<h1>Personagens</h1>
+<p class="lead">O modelo de IA decide o que a personagem diz. A voz, o aspeto e a personalidade ficam aqui, por isso não mudam se trocares de fornecedor.</p>
+@foreach (var group in items.GroupBy(c => c.Brand!.Name))
+{
+    <section><h2>@group.Key</h2><div class="pair">
+    @foreach (var c in group)
+    {
+        <details class="card"><summary><b>@c.Name</b> <span>@c.Role · lugar @c.Seat · @c.Voice</span></summary>
+        <form method="post" action="/acoes/personagens/@c.Id" class="stack"><AntiforgeryToken />
+            <label>Nome<input name="Name" value="@c.Name" required /></label><label>Papel<input name="Role" value="@c.Role" /></label>
+            <label>Personalidade<textarea name="Personality" rows="3">@c.Personality</textarea></label>
+            <label>Voz<input name="Voice" value="@c.Voice" required /></label><label>Licença da voz<input name="VoiceLicense" value="@c.VoiceLicense" required /></label>
+            <label>Modelo de IA<select name="AiModelId"><option value="">O do agente Character</option>@foreach (var m in models) { <option value="@m.Id" selected="@(m.Id == c.AiModelId)">@Names.Of(m.Provider) · @m.Name</option> }</select></label>
+            <AuthorizeView Policy="Editar"><button>Gravar</button></AuthorizeView></form></details>
+    }
+    </div></section>
+}
+@code {
+    private List<VirtualCharacter> items = [];
+    private List<AiModel> models = [];
+    protected override async Task OnInitializedAsync()
+    {
+        items = await Db.Characters.AsNoTracking().Include(c => c.Brand).OrderBy(c => c.Brand!.Name).ThenBy(c => c.Seat).ToListAsync();
+        models = await Db.AiModels.AsNoTracking().Where(m => m.IsEnabled).OrderBy(m => m.Name).ToListAsync();
+    }
+}

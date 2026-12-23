@@ -1,0 +1,14 @@
+@page "/utilizadores"
+@attribute [Authorize(Policy = "Admin")]
+<PageTitle>Utilizadores</PageTitle>
+<h1>Utilizadores</h1>
+<div class="scroll"><table><thead><tr><th>Email</th><th>Papel</th><th>Estado</th><th></th></tr></thead><tbody>
+@foreach (var u in items) { <tr><td>@u.Email</td><td>@u.Role</td><td><span class="status @(u.IsActive ? "good" : "")">@(u.IsActive ? "Ativo" : "Desativado")</span></td><td><form method="post" action="/acoes/utilizadores/@u.Id/estado"><AntiforgeryToken /><button class="link">@(u.IsActive ? "Desativar" : "Ativar")</button></form></td></tr> }
+</tbody></table></div>
+<section><h2>Criar utilizador</h2><form method="post" action="/acoes/utilizadores" class="grid"><AntiforgeryToken />
+    <label>Email<input type="email" name="Email" required /></label><label>Palavra-passe<input type="password" name="Password" minlength="12" autocomplete="new-password" required /></label>
+    <label>Papel<select name="Role">@foreach (var r in Roles.All.Reverse()) { <option>@r</option> }</select></label><button>Criar</button></form></section>
+@code {
+    private List<AppUser> items = [];
+    protected override async Task OnInitializedAsync() => items = await Db.Users.AsNoTracking().OrderBy(u => u.Email).ToListAsync();
+}

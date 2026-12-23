@@ -1,0 +1,40 @@
+@inherits LayoutComponentBase
+@inject IHttpContextAccessor Http
+<a class="skip" href="#conteudo">Saltar para o conteúdo</a>
+<input type="checkbox" id="menu" class="menu-toggle" aria-label="Abrir o menu" />
+<div class="shell">
+    <nav class="side" aria-label="Principal">
+        <a class="brand" href="/"><span class="dot"></span>AI Media Network</a>
+        @foreach (var (group, links) in Menu)
+        {
+            <p class="group">@group</p>
+            @foreach (var (url, label) in links)
+            {
+                <NavLink href="@url" Match="@(url == "/" ? NavLinkMatch.All : NavLinkMatch.Prefix)">@label@if (url == "/aprovacoes" && pending > 0) {<b class="count">@pending</b>}</NavLink>
+            }
+        }
+        <form method="post" action="/sair" class="out"><AntiforgeryToken /><span>@Http.HttpContext?.User.Identity?.Name</span><button class="link">Sair</button></form>
+    </nav>
+    <main id="conteudo">
+        <label for="menu" class="menu-button">Menu</label>
+        @if (message is { } m) { <p class="flash @m.Kind" role="status">@m.Text</p> }
+        @Body
+    </main>
+</div>
+@code {
+    private static readonly (string, (string, string)[])[] Menu =
+    [
+        ("Emissão", [("/", "Painel"), ("/aprovacoes", "Aprovações"), ("/episodios", "Episódios"), ("/grelha", "Grelha"), ("/publicacoes", "Publicações")]),
+        ("Editorial", [("/tendencias", "Tendências"), ("/nichos", "Nichos"), ("/canais", "Canais"), ("/programas", "Programas"), ("/personagens", "Personagens")]),
+        ("Produção", [("/agentes", "Agentes"), ("/modelos", "Modelos de IA"), ("/biblioteca", "Biblioteca"), ("/workers", "Workers")]),
+        ("Gestão", [("/estatisticas", "Estatísticas"), ("/custos", "Custos"), ("/contas", "Contas YouTube"), ("/utilizadores", "Utilizadores"), ("/auditoria", "Auditoria"), ("/definicoes", "Definições")])
+    ];
+    private int pending;
+    private (string Kind, string Text)? message;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Http.HttpContext is { } http) message = Flash.Take(http);
+        pending = await Db.Approvals.CountAsync(a => a.Status == ApprovalStatus.Pending);
+    }
+}

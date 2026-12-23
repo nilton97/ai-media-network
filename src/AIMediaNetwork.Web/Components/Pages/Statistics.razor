@@ -1,0 +1,21 @@
+@page "/estatisticas"
+<PageTitle>Estatísticas</PageTitle>
+<h1>Últimos 28 dias</h1>
+@if (rows.Count == 0) { <p class="empty">Sem métricas. São recolhidas todos os dias às 23:00, depois do primeiro vídeo publicado.</p> }
+else
+{
+    <div class="scroll"><table><thead><tr><th>Canal</th><th>Vídeos</th><th>Visualizações</th><th>Horas vistas</th><th>Retenção média</th><th>Subscritores</th></tr></thead><tbody>
+    @foreach (var r in rows) { <tr><td>@r.Name</td><td class="num">@r.Videos</td><td class="num">@Names.Number(r.Views)</td><td class="num">@Names.Number(r.Hours, "N1")</td><td class="num">@Names.Number(r.Retention, "N1")%</td><td class="num">@r.Subscribers</td></tr> }
+    </tbody></table></div>
+}
+@code {
+    private record Row(string Name, int Videos, long Views, double Hours, double Retention, int Subscribers);
+    private List<Row> rows = [];
+    protected override async Task OnInitializedAsync()
+    {
+        var from = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-28);
+        var data = await Db.Metrics.AsNoTracking().Where(m => m.Day >= from).Select(m => new { m.PublishingJobId, m.PublishingJob!.Episode!.Channel!.Name, m.Views, m.MinutesWatched, m.AverageViewPercentage, m.SubscribersGained }).ToListAsync();
+        rows = data.GroupBy(d => d.Name).Select(g => new Row(g.Key, g.Select(x => x.PublishingJobId).Distinct().Count(), g.Sum(x => x.Views), g.Sum(x => x.MinutesWatched) / 60,
+            g.Sum(x => x.Views) == 0 ? 0 : g.Sum(x => x.AverageViewPercentage * x.Views) / g.Sum(x => x.Views), g.Sum(x => x.SubscribersGained))).OrderByDescending(r => r.Views).ToList();
+    }
+}

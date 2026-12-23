@@ -1,0 +1,14 @@
+@page "/definicoes"
+@attribute [Authorize(Policy = "Admin")]
+<PageTitle>Definições</PageTitle>
+<h1>Definições</h1>
+<form method="post" action="/acoes/definicoes" class="stack"><AntiforgeryToken />
+    <label>Nome da rede<input name="Name" value="@network!.Name" required /></label>
+    <label>Fuso horário<input name="TimeZone" value="@network.TimeZone" required /></label>
+    <label>Orçamento mensal da rede em euros<input name="MonthlyBudget" value="@network.MonthlyBudget.ToString("0.00", CultureInfo.InvariantCulture)" inputmode="decimal" required /></label>
+    <button>Gravar</button>
+</form>
+@code {
+    private Network? network = new() { Name = "" };
+    protected override async Task OnInitializedAsync() => network = await Db.Networks.AsNoTracking().FirstAsync();
+}

@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <!-- O dashboard usa páginas renderizadas no servidor, sem o script do Blazor. -->
+    <RequiresAspNetWebAssets>false</RequiresAspNetWebAssets>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../AIMediaNetwork.API/AIMediaNetwork.API.csproj" />
+    <ProjectReference Include="../AIMediaNetwork.Infrastructure/AIMediaNetwork.Infrastructure.csproj" />
+    <ProjectReference Include="../AIMediaNetwork.AI/AIMediaNetwork.AI.csproj" />
+    <ProjectReference Include="../AIMediaNetwork.Integrations/AIMediaNetwork.Integrations.csproj" />
+  </ItemGroup>
+</Project>

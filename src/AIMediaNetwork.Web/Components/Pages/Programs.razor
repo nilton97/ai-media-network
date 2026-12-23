@@ -1,0 +1,43 @@
+@page "/programas"
+@page "/programas/{Id:guid}"
+@page "/programas/novo"
+<PageTitle>Programas</PageTitle>
+@if (item is null)
+{
+    <div class="head"><h1>Programas</h1><AuthorizeView Policy="Editar"><a class="button" href="/programas/novo">Novo programa</a></AuthorizeView></div>
+    <div class="scroll"><table><thead><tr><th>Programa</th><th>Canais</th><th>Formato</th><th>Duração</th><th>Personagens</th></tr></thead><tbody>
+    @foreach (var p in all) { <tr><td><a href="/programas/@p.Id">@p.Name</a></td><td>@string.Join(", ", p.Channels.Select(c => c.Channel!.Name))</td><td>@Names.Of(p.Format)</td><td class="num">@p.TargetSeconds s</td><td>@string.Join(" e ", p.Characters.OrderBy(c => c.Character!.Seat).Select(c => c.Character!.Name))</td></tr> }
+    </tbody></table></div>
+}
+else
+{
+    <p class="crumb"><a href="/programas">Programas</a></p><h1>@(isNew ? "Novo programa" : item.Name)</h1>
+    <form method="post" action="/acoes/programas" class="stack"><AntiforgeryToken />@if (!isNew) { <input type="hidden" name="Id" value="@item.Id" /> }
+        <label>Nome<input name="Name" value="@item.Name" required /></label><label>Descrição<textarea name="Description" rows="2">@item.Description</textarea></label>
+        <label>Formato<select name="Format">@foreach (var f in Enum.GetValues<DebateFormat>()) { <option value="@f" selected="@(f == item.Format)">@Names.Of(f)</option> }</select></label>
+        <label>Duração alvo em segundos<input type="number" name="TargetSeconds" value="@item.TargetSeconds" min="30" max="1800" /></label>
+        <label>Rondas de diálogo<input type="number" name="Rounds" value="@item.Rounds" min="1" max="5" /></label>
+        <label>Orçamento por episódio em euros<input name="EpisodeBudget" value="@item.EpisodeBudget.ToString("0.00", CultureInfo.InvariantCulture)" inputmode="decimal" /></label>
+        <fieldset><legend>Canais</legend><div class="choices">@foreach (var c in channels) { <label class="inline"><input type="checkbox" name="ChannelIds" value="@c.Id" checked="@item.Channels.Any(x => x.ChannelId == c.Id)" /> @c.Name</label> }</div></fieldset>
+        <fieldset><legend>Personagens: uma de cada lugar, da mesma marca</legend><div class="choices">@foreach (var c in characters) { <label class="inline"><input type="checkbox" name="CharacterIds" value="@c.Id" checked="@item.Characters.Any(x => x.CharacterId == c.Id)" /> @c.Name <small>lugar @c.Seat, @c.Brand!.Name</small></label> }</div></fieldset>
+        <AuthorizeView Policy="Editar"><button>Gravar</button></AuthorizeView>
+    </form>
+}
+@inject NavigationManager Nav
+@code {
+    [Parameter] public Guid? Id { get; set; }
+    private List<TvProgram> all = [];
+    private List<Channel> channels = [];
+    private List<VirtualCharacter> characters = [];
+    private TvProgram? item;
+    private bool isNew;
+    protected override async Task OnInitializedAsync()
+    {
+        isNew = new Uri(Nav.Uri).AbsolutePath.EndsWith("/novo");
+        channels = await Db.Channels.AsNoTracking().OrderBy(c => c.Name).ToListAsync();
+        characters = await Db.Characters.AsNoTracking().Include(c => c.Brand).OrderBy(c => c.Brand!.Name).ThenBy(c => c.Seat).ToListAsync();
+        if (isNew) item = new TvProgram { Name = "" };
+        else if (Id is not null) item = await Db.Programs.AsNoTracking().Include(p => p.Channels).Include(p => p.Characters).FirstOrDefaultAsync(p => p.Id == Id);
+        else all = await Db.Programs.AsNoTracking().Include(p => p.Channels).ThenInclude(c => c.Channel).Include(p => p.Characters).ThenInclude(c => c.Character).OrderBy(p => p.Name).AsSplitQuery().ToListAsync();
+    }
+}

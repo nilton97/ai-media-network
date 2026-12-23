@@ -1,0 +1,19 @@
+@page "/modelos"
+@inject IEnumerable<AIMediaNetwork.Application.Abstractions.ITextModel> Clients
+<PageTitle>Modelos de IA</PageTitle>
+<h1>Modelos de IA</h1>
+<p class="lead">As chaves ficam nas variáveis de ambiente do servidor e nunca aparecem aqui.</p>
+<ul class="checks">@foreach (var c in Clients.Where(c => c.Provider != AiProviderKind.Simulated)) { <li class="@(c.IsConfigured ? "ok" : "aviso")"><b>@Names.Of(c.Provider)</b> @(c.IsConfigured ? "chave configurada" : $"falta AI__{c.Provider}__ApiKey")</li> }</ul>
+@foreach (var m in items.Where(m => m.Provider != AiProviderKind.Simulated)) { @Form(m) }
+<AuthorizeView Policy="Admin"><section><h2>Adicionar modelo</h2>@Form(null)</section></AuthorizeView>
+@code {
+    private List<AiModel> items = [];
+    protected override async Task OnInitializedAsync() => items = await Db.AiModels.AsNoTracking().OrderBy(m => m.Name).ToListAsync();
+    private RenderFragment Form(AiModel? m) => @<form method="post" action="/acoes/modelos" class="grid card"><AntiforgeryToken />@if (m is not null) { <input type="hidden" name="Id" value="@m.Id" /> }
+        <label>Fornecedor<select name="Provider">@foreach (var p in Enum.GetValues<AiProviderKind>().Where(p => p != AiProviderKind.Simulated)) { <option value="@p" selected="@(p == m?.Provider)">@Names.Of(p)</option> }</select></label>
+        <label>Identificador<input name="Name" value="@m?.Name" required /></label>
+        <label>Entrada, € por milhão<input name="InputPrice" value="@m?.InputPricePerMillion.ToString("0.####", CultureInfo.InvariantCulture)" inputmode="decimal" required /></label>
+        <label>Saída, € por milhão<input name="OutputPrice" value="@m?.OutputPricePerMillion.ToString("0.####", CultureInfo.InvariantCulture)" inputmode="decimal" required /></label>
+        <label class="inline"><input type="checkbox" name="IsEnabled" value="true" checked="@(m?.IsEnabled ?? true)" /> Ligado</label>
+        <button class="@(m is null ? "" : "quiet")">@(m is null ? "Adicionar" : "Gravar")</button></form>;
+}

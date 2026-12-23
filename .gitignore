@@ -1,0 +1,15 @@
+bin/
+obj/
+*.user
+.vs/
+.idea/
+.env
+*.pyc
+__pycache__/
+.venv/
+data/
+models/
+*.onnx
+*.log
+node_modules/
+TestResults/

@@ -1,0 +1,48 @@
+@page "/canais"
+@page "/canais/{Id:guid}"
+@page "/canais/novo"
+<PageTitle>Canais</PageTitle>
+@if (item is null)
+{
+    <div class="head"><h1>Canais</h1><AuthorizeView Policy="Editar"><a class="button" href="/canais/novo">Novo canal</a></AuthorizeView></div>
+    <div class="scroll"><table><thead><tr><th>Canal</th><th>Nicho</th><th>Marca</th><th>Vaga</th><th>YouTube</th><th>Estado</th></tr></thead><tbody>
+    @foreach (var c in all) { <tr><td><a href="/canais/@c.Id">@c.Name</a></td><td>@c.Niche!.Name</td><td>@c.Brand!.Name</td><td class="num">@c.Niche.LaunchWave</td><td>@(accounts.GetValueOrDefault(c.Id) ?? "por ligar")</td><td><span class="status @(c.IsActive ? "good" : "")">@(c.IsActive ? "Ativo" : "Desligado")</span></td></tr> }
+    </tbody></table></div>
+}
+else
+{
+    <p class="crumb"><a href="/canais">Canais</a></p><h1>@(isNew ? "Novo canal" : item.Name)</h1>
+    <form method="post" action="/acoes/canais" class="stack"><AntiforgeryToken />@if (!isNew) { <input type="hidden" name="Id" value="@item.Id" /> }
+        <label>Nome<input name="Name" value="@item.Name" required /></label>
+        <label>Nicho<select name="NicheId">@foreach (var n in niches) { <option value="@n.Id" selected="@(n.Id == item.NicheId)">@n.Name</option> }</select></label>
+        <label>Marca<select name="BrandId">@foreach (var b in brands) { <option value="@b.Id" selected="@(b.Id == item.BrandId)">@b.Name</option> }</select></label>
+        <label>Língua original<input name="Language" value="@item.Language" required /></label>
+        <label>Línguas do título e da descrição, separadas por vírgulas<input name="TranslationLanguages" value="@string.Join(", ", item.TranslationLanguages)" /></label>
+        <label>Orçamento mensal em euros<input name="MonthlyBudget" value="@item.MonthlyBudget.ToString("0.00", CultureInfo.InvariantCulture)" inputmode="decimal" required /></label>
+        <label class="inline"><input type="checkbox" name="IsActive" value="true" checked="@item.IsActive" /> Produzir episódios para a grelha</label>
+        <AuthorizeView Policy="Editar"><button>Gravar</button></AuthorizeView>
+    </form>
+}
+@inject NavigationManager Nav
+@code {
+    [Parameter] public Guid? Id { get; set; }
+    private List<Channel> all = [];
+    private List<Niche> niches = [];
+    private List<Brand> brands = [];
+    private Dictionary<Guid, string> accounts = [];
+    private Channel? item;
+    private bool isNew;
+    protected override async Task OnInitializedAsync()
+    {
+        isNew = new Uri(Nav.Uri).AbsolutePath.EndsWith("/novo");
+        niches = await Db.Niches.AsNoTracking().OrderBy(n => n.Name).ToListAsync();
+        brands = await Db.Brands.AsNoTracking().OrderBy(n => n.Name).ToListAsync();
+        if (isNew) item = new Channel { Name = "" };
+        else if (Id is not null) item = await Db.Channels.AsNoTracking().FirstOrDefaultAsync(n => n.Id == Id);
+        else
+        {
+            all = await Db.Channels.AsNoTracking().Include(c => c.Niche).Include(c => c.Brand).OrderBy(c => c.Niche!.LaunchWave).ThenBy(c => c.Name).ToListAsync();
+            accounts = await Db.PlatformAccounts.ToDictionaryAsync(a => a.ChannelId, a => a.DisplayName);
+        }
+    }
+}

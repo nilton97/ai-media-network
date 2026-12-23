@@ -1,0 +1,21 @@
+@page "/contas"
+<PageTitle>Contas YouTube</PageTitle>
+<h1>Contas YouTube</h1>
+<p class="lead">Cada canal liga-se a um canal YouTube diferente. Antes de enviar, o sistema confirma que a conta é a certa.</p>
+<div class="scroll"><table><thead><tr><th>Canal</th><th>Conta ligada</th><th>Último envio</th><th></th></tr></thead><tbody>
+@foreach (var c in channels)
+{
+    var a = accounts.GetValueOrDefault(c.Id);
+    <tr><td>@c.Name</td><td>@(a?.DisplayName ?? "—")</td><td class="num">@Names.When(a?.LastUsedAt)</td><td><AuthorizeView Policy="Admin"><a href="/contas/ligar/@c.Id">@(a is null ? "Ligar" : "Ligar de novo")</a>
+    @if (a is not null) { <form method="post" action="/acoes/contas/@a.Id/desligar" data-confirm="Desligar esta conta? Os vídeos já publicados ficam no YouTube."><AntiforgeryToken /><button class="link">Desligar</button></form> }</AuthorizeView></td></tr>
+}
+</tbody></table></div>
+@code {
+    private List<Channel> channels = [];
+    private Dictionary<Guid, PlatformAccount> accounts = [];
+    protected override async Task OnInitializedAsync()
+    {
+        channels = await Db.Channels.AsNoTracking().OrderBy(c => c.Name).ToListAsync();
+        accounts = await Db.PlatformAccounts.AsNoTracking().ToDictionaryAsync(a => a.ChannelId);
+    }
+}

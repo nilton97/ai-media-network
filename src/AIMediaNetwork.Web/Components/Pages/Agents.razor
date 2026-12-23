@@ -1,0 +1,46 @@
+@page "/agentes"
+@page "/agentes/{Id:guid}"
+<PageTitle>Agentes</PageTitle>
+@if (item is null)
+{
+    <h1>Agentes</h1>
+    <div class="scroll"><table><thead><tr><th>Agente</th><th>Modelo</th><th>Limite de tokens</th><th>Prompt</th><th>Execuções</th><th>Falhas</th><th>Tempo médio</th></tr></thead><tbody>
+    @foreach (var a in all) { var s = stats.GetValueOrDefault(a.Key); <tr><td><a href="/agentes/@a.Id">@a.Name</a></td><td>@Names.Of(a.AiModel!.Provider) · @a.AiModel.Name</td><td class="num">@a.MaxOutputTokens</td><td class="num">v@(a.Prompts.First(p => p.IsActive).Number)</td><td class="num">@s.Count</td><td class="num">@s.Failed</td><td class="num">@(s.Count == 0 ? "—" : $"{s.Average / 1000:0.0} s")</td></tr> }
+    </tbody></table></div>
+}
+else
+{
+    <p class="crumb"><a href="/agentes">Agentes</a></p><h1>@item.Name</h1>
+    <form method="post" action="/acoes/agentes/@item.Id" class="stack"><AntiforgeryToken />
+        <label>Modelo<select name="AiModelId">@foreach (var m in models) { <option value="@m.Id" selected="@(m.Id == item.AiModelId)">@Names.Of(m.Provider) · @m.Name</option> }</select></label>
+        <label>Limite de tokens de saída<input type="number" name="MaxOutputTokens" value="@item.MaxOutputTokens" min="100" max="32000" /></label>
+        <label>Tempo limite em segundos<input type="number" name="TimeoutSeconds" value="@item.TimeoutSeconds" min="10" max="280" /></label>
+        <label class="inline"><input type="checkbox" name="IsEnabled" value="true" checked="@item.IsEnabled" /> Agente ligado</label>
+        <label>Prompt<textarea name="SystemPrompt" rows="16" class="mono" required>@item.Prompts.First(p => p.IsActive).SystemPrompt</textarea><small>Mudar o texto cria a versão @(item.Prompts.Max(p => p.Number) + 1). As anteriores ficam guardadas.</small></label>
+        <AuthorizeView Policy="Admin"><button>Gravar</button></AuthorizeView>
+    </form>
+    <section><h2>Últimas execuções</h2><div class="scroll"><table><thead><tr><th>Quando</th><th>Modelo</th><th>Entrada</th><th>Saída</th><th>Custo</th><th>Tempo</th><th>Erro</th></tr></thead><tbody>
+    @foreach (var r in runs) { <tr><td class="num">@Names.When(r.CreatedAt)</td><td>@r.Model</td><td class="num">@r.InputTokens</td><td class="num">@r.OutputTokens</td><td class="num">@Names.Money(r.Cost)</td><td class="num">@(r.DurationMs / 1000.0).ToString("0.0") s</td><td>@r.Error</td></tr> }
+    </tbody></table></div></section>
+}
+@code {
+    [Parameter] public Guid? Id { get; set; }
+    private List<AgentDefinition> all = [];
+    private AgentDefinition? item;
+    private List<AiModel> models = [];
+    private List<AgentExecution> runs = [];
+    private Dictionary<string, (int Count, int Failed, double Average)> stats = [];
+    protected override async Task OnInitializedAsync()
+    {
+        var query = Db.Agents.AsNoTracking().Include(a => a.AiModel).Include(a => a.Prompts);
+        if (Id is not null)
+        {
+            item = await query.FirstOrDefaultAsync(a => a.Id == Id);
+            if (item is not null) runs = await Db.AgentExecutions.AsNoTracking().Where(r => r.AgentKey == item.Key).OrderByDescending(r => r.CreatedAt).Take(20).ToListAsync();
+            models = await Db.AiModels.AsNoTracking().Where(m => m.IsEnabled).ToListAsync();
+            return;
+        }
+        all = await query.OrderBy(a => a.Name).ToListAsync();
+        stats = (await Db.AgentExecutions.GroupBy(r => r.AgentKey).Select(g => new { g.Key, Count = g.Count(), Failed = g.Count(r => !r.Succeeded), Average = g.Average(r => (double)r.DurationMs) }).ToListAsync()).ToDictionary(x => x.Key, x => (x.Count, x.Failed, x.Average));
+    }
+}

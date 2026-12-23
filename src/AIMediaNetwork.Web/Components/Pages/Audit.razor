@@ -1,0 +1,11 @@
+@page "/auditoria"
+@attribute [Authorize(Policy = "Admin")]
+<PageTitle>Auditoria</PageTitle>
+<h1>Auditoria</h1>
+<div class="scroll"><table><thead><tr><th>Quando</th><th>Quem</th><th>Ação</th><th>Alvo</th><th>Detalhe</th></tr></thead><tbody>
+@foreach (var a in items) { <tr><td class="num">@Names.When(a.CreatedAt)</td><td>@a.UserName</td><td>@a.Action</td><td>@a.Target</td><td>@a.Detail</td></tr> }
+</tbody></table></div>
+@code {
+    private List<AuditLog> items = [];
+    protected override async Task OnInitializedAsync() => items = await Db.AuditLogs.AsNoTracking().OrderByDescending(a => a.CreatedAt).Take(200).ToListAsync();
+}

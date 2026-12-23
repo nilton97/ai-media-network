@@ -1,0 +1,22 @@
+@page "/custos"
+<PageTitle>Custos</PageTitle>
+<h1>Custos deste mês</h1>
+<div class="scroll"><table><thead><tr><th>Canal</th><th>Gasto</th><th>Orçamento</th><th>Uso</th></tr></thead><tbody>
+@foreach (var c in rows) { <tr><td>@c.Name</td><td class="num">@Names.Money(c.Spent)</td><td class="num">@Names.Money(c.Budget)</td><td><meter min="0" max="1" high="0.8" value="@((c.Budget == 0 ? 0 : (double)(c.Spent / c.Budget)).ToString("0.00", CultureInfo.InvariantCulture))"></meter></td></tr> }
+</tbody></table></div>
+<section><h2>Últimos movimentos</h2>
+@if (last.Count == 0) { <p class="empty">Sem custos registados. O modelo simulado e a renderização local não custam nada.</p> }
+else { <div class="scroll"><table><thead><tr><th>Quando</th><th>Categoria</th><th>Detalhe</th><th>Valor</th></tr></thead><tbody>@foreach (var c in last) { <tr><td class="num">@Names.When(c.CreatedAt)</td><td>@c.Category</td><td>@c.Detail</td><td class="num">@c.Amount.ToString("0.0000") €</td></tr> }</tbody></table></div> }
+</section>
+@code {
+    private List<(string Name, decimal Spent, decimal Budget)> rows = [];
+    private List<CostEntry> last = [];
+    protected override async Task OnInitializedAsync()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var month = new DateTimeOffset(now.Year, now.Month, 1, 0, 0, 0, TimeSpan.Zero);
+        var spent = await Db.Costs.Where(c => c.CreatedAt >= month).GroupBy(c => c.ChannelId).Select(g => new { g.Key, Sum = g.Sum(c => c.Amount) }).ToDictionaryAsync(x => x.Key, x => x.Sum);
+        rows = (await Db.Channels.AsNoTracking().ToListAsync()).Select(c => (c.Name, spent.GetValueOrDefault(c.Id), c.MonthlyBudget)).OrderByDescending(x => x.Item2).ThenBy(x => x.Name).ToList();
+        last = await Db.Costs.AsNoTracking().OrderByDescending(c => c.CreatedAt).Take(40).ToListAsync();
+    }
+}

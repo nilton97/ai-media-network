@@ -1,0 +1,13 @@
+<span class="status @Css">@Label</span>
+@code {
+    [Parameter, EditorRequired] public required Enum Value { get; set; }
+    private string Css => Value.ToString() switch
+    {
+        "Completed" or "Approved" or "Published" or "Supported" or "Scheduled" => "good",
+        "Failed" or "Rejected" or "Contradicted" => "bad",
+        "AwaitingApproval" or "RetryPending" or "Insufficient" or "Simulated" or "Unverified" => "warn",
+        "Running" or "Uploading" or "InProduction" or "ReadyToPublish" => "live",
+        _ => ""
+    };
+    private string Label => Names.Of(Value);
+}

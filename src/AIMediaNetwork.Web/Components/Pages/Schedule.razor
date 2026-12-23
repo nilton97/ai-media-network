@@ -1,0 +1,53 @@
+@page "/grelha"
+<PageTitle>Grelha</PageTitle>
+<h1>Grelha semanal</h1>
+<form class="filters" method="get"><label>Canal<select name="canal"><option value="">Todos os canais</option>@foreach (var c in channels) { <option value="@c.Id" selected="@(c.Id == Selected?.Id)">@c.Name</option> }</select></label><button class="quiet">Ver</button></form>
+<div class="week">
+    @for (var day = 0; day < 7; day++)
+    {
+        var d = day;
+        <section><h2>@Names.Days[d]</h2>
+        @foreach (var s in slots.Where(s => s.DayIndex == d).OrderBy(s => s.StartMinute))
+        {
+            var at = s.NextOccurrence(DateTimeOffset.UtcNow, zone);
+            var episode = episodes.FirstOrDefault(e => e.ChannelId == s.ChannelId && e.PublishAt == at);
+            <article class="slot @(s.Channel!.IsActive ? "" : "off")"><time>@s.LocalTime.ToString("HH:mm")</time><b>@s.Channel.Name</b><span>@s.Program!.Name</span>
+            @if (episode is not null) { <a href="/episodios/@episode.Id">@episode.Title</a> <Status Value="episode.Status" /> } else { <small>@(s.Channel.IsActive ? "sem episódio" : "canal desligado")</small> }
+            <AuthorizeView Policy="Editar"><form method="post" action="/acoes/grelha/@s.Id/remover" data-confirm="Remover este espaço da grelha?"><AntiforgeryToken /><button class="link">Remover</button></form></AuthorizeView></article>
+        }
+        </section>
+    }
+</div>
+@if (Selected is not null)
+{
+    <AuthorizeView Policy="Editar">
+    <section><h2>Adicionar a @Selected.Name</h2>
+    <form method="post" action="/acoes/grelha" class="grid"><AntiforgeryToken /><input type="hidden" name="ChannelId" value="@Selected.Id" />
+        <label>Programa<select name="ProgramId">@foreach (var p in programs) { <option value="@p.Id">@p.Name</option> }</select></label>
+        <label>Dia<select name="Day">@for (var i = 0; i < 7; i++) { <option value="@i">@Names.Days[i]</option> }</select></label>
+        <label>Hora<input type="time" name="Time" value="18:00" required /></label>
+        <label>Duração em minutos<input type="number" name="Duration" value="30" min="5" max="240" required /></label>
+        <button>Adicionar</button>
+    </form></section>
+    </AuthorizeView>
+}
+else { <p class="empty">Escolhe um canal para adicionar espaços.</p> }
+@code {
+    [SupplyParameterFromQuery(Name = "canal")] public string? ChannelText { get; set; }
+    private Channel? Selected;
+    private List<Channel> channels = [];
+    private List<ProgramSlot> slots = [];
+    private List<TvProgram> programs = [];
+    private List<Episode> episodes = [];
+    private TimeZoneInfo zone = TimeZoneInfo.Utc;
+    protected override async Task OnInitializedAsync()
+    {
+        zone = TimeZoneInfo.FindSystemTimeZoneById(await Db.Networks.Select(n => n.TimeZone).FirstAsync());
+        channels = await Db.Channels.AsNoTracking().OrderBy(c => c.Name).ToListAsync();
+        Selected = Guid.TryParse(ChannelText, out var g) ? channels.FirstOrDefault(c => c.Id == g) : null;
+        var id = Selected?.Id;
+        slots = await Db.Slots.AsNoTracking().Include(s => s.Channel).Include(s => s.Program).Where(s => s.IsActive && (id == null || s.ChannelId == id)).ToListAsync();
+        programs = id is null ? [] : await Db.ChannelPrograms.Where(x => x.ChannelId == id).Select(x => x.Program!).AsNoTracking().ToListAsync();
+        episodes = await Db.Episodes.AsNoTracking().Where(e => e.PublishAt > DateTimeOffset.UtcNow && e.Status != EpisodeStatus.Cancelled).ToListAsync();
+    }
+}

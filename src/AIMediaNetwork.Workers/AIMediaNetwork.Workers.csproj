@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk.Worker">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../AIMediaNetwork.Infrastructure/AIMediaNetwork.Infrastructure.csproj" />
+    <ProjectReference Include="../AIMediaNetwork.AI/AIMediaNetwork.AI.csproj" />
+    <ProjectReference Include="../AIMediaNetwork.Integrations/AIMediaNetwork.Integrations.csproj" />
+  </ItemGroup>
+</Project>

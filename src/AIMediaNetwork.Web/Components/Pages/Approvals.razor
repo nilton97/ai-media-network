@@ -1,0 +1,20 @@
+@page "/aprovacoes"
+<PageTitle>Aprovações</PageTitle>
+<h1>Aprovações</h1>
+@if (items.Count == 0) { <p class="empty">Está tudo decidido. As próximas aparecem aqui assim que os agentes terminarem.</p> }
+else
+{
+    <ul class="rows">@foreach (var a in items) { <li><a href="/episodios/@a.EpisodeId"><b>@a.Episode!.Title</b><span>@(a.Kind == ApprovalKind.Script ? "Guião" : "Vídeo") · @a.Episode.Channel!.Name · desde @Names.When(a.CreatedAt)@(a.Episode.PublishAt is null ? "" : $" · emissão {Names.When(a.Episode.PublishAt)}")</span></a></li> }</ul>
+}
+<section><h2>Decididas há pouco</h2>
+<div class="scroll"><table><thead><tr><th>Quando</th><th>Quem</th><th>Episódio</th><th>Decisão</th><th>Comentário</th></tr></thead>
+<tbody>@foreach (var a in decided) { <tr><td class="num">@Names.When(a.DecidedAt)</td><td>@a.DecidedBy</td><td><a href="/episodios/@a.EpisodeId">@a.Episode!.Title</a></td><td><Status Value="a.Status" /></td><td>@a.Comment</td></tr> }</tbody></table></div></section>
+@code {
+    private List<ApprovalTask> items = [], decided = [];
+    protected override async Task OnInitializedAsync()
+    {
+        var all = Db.Approvals.AsNoTracking().Include(a => a.Episode).ThenInclude(e => e!.Channel);
+        items = await all.Where(a => a.Status == ApprovalStatus.Pending).OrderBy(a => a.Episode!.PublishAt ?? DateTimeOffset.MaxValue).ToListAsync();
+        decided = await all.Where(a => a.Status != ApprovalStatus.Pending && a.DecidedAt != null).OrderByDescending(a => a.DecidedAt).Take(20).ToListAsync();
+    }
+}

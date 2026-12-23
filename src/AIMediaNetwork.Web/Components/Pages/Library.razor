@@ -1,0 +1,14 @@
+@page "/biblioteca"
+<PageTitle>Biblioteca</PageTitle>
+<h1>Biblioteca</h1>
+@if (items.Count == 0) { <p class="empty">Os ficheiros produzidos aparecem aqui, com origem e licença.</p> }
+else
+{
+    <div class="scroll"><table><thead><tr><th>Ficheiro</th><th>Episódio</th><th>Origem</th><th>Licença</th><th>Criado</th></tr></thead><tbody>
+    @foreach (var (a, title) in items) { <tr><td><a href="/media/@a.Id">@a.Kind</a></td><td><a href="/episodios/@a.EpisodeId">@title</a></td><td>@a.Origin</td><td>@a.License</td><td class="num">@Names.When(a.CreatedAt)</td></tr> }
+    </tbody></table></div>
+}
+@code {
+    private List<(MediaAsset, string)> items = [];
+    protected override async Task OnInitializedAsync() => items = (await Db.Assets.AsNoTracking().OrderByDescending(a => a.CreatedAt).Take(200).Join(Db.Episodes, a => a.EpisodeId, e => e.Id, (a, e) => new { a, e.Title }).ToListAsync()).Select(x => (x.a, x.Title)).ToList();
+}

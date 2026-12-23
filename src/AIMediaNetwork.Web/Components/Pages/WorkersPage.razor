@@ -1,0 +1,35 @@
+@page "/workers"
+<PageTitle>Workers</PageTitle>
+<HeadContent><meta http-equiv="refresh" content="20" /></HeadContent>
+<h1>Workers</h1>
+<div class="scroll"><table><thead><tr><th>Worker</th><th>Em fila</th><th>A correr</th><th>Falhas</th><th>Tempo médio</th><th>Última vez</th><th>Próxima vez</th><th>Resultado</th><th></th></tr></thead><tbody>
+@foreach (var w in items)
+{
+    var s = stats.GetValueOrDefault(w.Key);
+    <tr><td><b>@w.Name</b>@if (!w.IsEnabled) { <span class="tag">desligado</span> }</td><td class="num">@s.Pending</td><td class="num">@s.Running</td><td class="num">@s.Failed</td><td class="num">@(s.Average is null ? "—" : $"{s.Average:0.0} s")</td>
+    <td class="num">@Names.When(w.LastRunAt)</td><td class="num">@(w.Cron == "" ? "por evento" : Names.When(w.NextRunAt))</td><td>@w.LastResult</td>
+    <td>@if (w.Cron != "") { <AuthorizeView Policy="Produzir"><form method="post" action="/acoes/workers/@w.Id/correr"><AntiforgeryToken /><button class="link">Correr agora</button></form></AuthorizeView> }</td></tr>
+}
+</tbody></table></div>
+<AuthorizeView Policy="Admin"><section><h2>Configurar</h2>
+@foreach (var w in items)
+{
+    <form method="post" action="/acoes/workers/@w.Id" class="grid card"><AntiforgeryToken /><b>@w.Name</b>
+        @if (w.Cron != "") { <label>Horário (cron)<input name="Cron" value="@w.Cron" class="mono" required /></label><input type="hidden" name="MaxConcurrency" value="1" /> }
+        else { <label>Em simultâneo<input type="number" name="MaxConcurrency" value="@w.MaxConcurrency" min="1" max="16" /></label> }
+        <label class="inline"><input type="checkbox" name="IsEnabled" value="true" checked="@w.IsEnabled" /> Ligado</label><button class="quiet">Gravar</button></form>
+}
+</section></AuthorizeView>
+@code {
+    private List<WorkerDefinition> items = [];
+    private Dictionary<string, (int Pending, int Running, int Failed, double? Average)> stats = [];
+    protected override async Task OnInitializedAsync()
+    {
+        items = await Db.Workers.AsNoTracking().OrderBy(w => w.Cron == "").ThenBy(w => w.CreatedAt).ThenBy(w => w.Id).ToListAsync();
+        var since = DateTimeOffset.UtcNow.AddDays(-7);
+        var steps = await Db.Steps.AsNoTracking().Where(s => s.CreatedAt > since).Select(s => new { s.Type, s.Status, s.StartedAt, s.FinishedAt }).ToListAsync();
+        stats = steps.GroupBy(s => s.Type).ToDictionary(g => g.Key.ToString().ToLowerInvariant(), g => (
+            g.Count(s => s.Status is StepStatus.Pending or StepStatus.RetryPending), g.Count(s => s.Status == StepStatus.Running), g.Count(s => s.Status == StepStatus.Failed),
+            g.Where(s => s.Status == StepStatus.Completed && s.StartedAt != null && s.FinishedAt != null).Select(s => (double?)(s.FinishedAt!.Value - s.StartedAt!.Value).TotalSeconds).DefaultIfEmpty().Average()));
+    }
+}

@@ -1,0 +1,63 @@
+@page "/"
+<PageTitle>Painel</PageTitle>
+<h1>Painel</h1>
+@if (simulated) { <p class="note">A publicação está em modo simulado. Nada sai para o YouTube até mudares <code>Publishing:Mode</code>.</p> }
+<dl class="tiles">
+    <div><dt>Canais ativos</dt><dd>@active<small> de @channels</small></dd></div>
+    <div><dt>Em produção</dt><dd>@inProduction</dd></div>
+    <div><dt>À tua espera</dt><dd>@approvals.Count</dd></div>
+    <div><dt>Publicados ou agendados</dt><dd>@published</dd></div>
+    <div><dt>Temas novos</dt><dd>@topics</dd></div>
+    <div><dt>Custo este mês</dt><dd>@Names.Money(cost)<small> de @Names.Money(budget)</small></dd></div>
+</dl>
+<section>
+    <h2>À tua espera</h2>
+    @if (approvals.Count == 0) { <p class="empty">Nada para aprovar.</p> }
+    else
+    {
+        <ul class="rows">@foreach (var a in approvals) { <li><a href="/episodios/@a.EpisodeId"><b>@a.Episode!.Title</b><span>@a.Episode.Channel!.Name · @(a.Kind == ApprovalKind.Script ? "guião" : "vídeo")</span></a></li> }</ul>
+    }
+</section>
+<section>
+    <h2>Paradas por erro</h2>
+    @if (failed.Count == 0) { <p class="empty">Nenhuma etapa parada.</p> }
+    else
+    {
+        <ul class="rows">@foreach (var s in failed) { <li><a href="/episodios/@s.Workflow!.EpisodeId"><b>@Names.Of(s.Type): @s.Workflow.Episode!.Title</b><span>@s.Error</span></a></li> }</ul>
+    }
+</section>
+<section>
+    <h2>Próximas emissões</h2>
+    @if (next.Count == 0) { <p class="empty">Sem episódios com hora marcada.</p> }
+    else
+    {
+        <div class="scroll"><table><thead><tr><th>Quando</th><th>Canal</th><th>Episódio</th><th>Estado</th></tr></thead>
+        <tbody>@foreach (var e in next) { <tr><td class="num">@Names.When(e.PublishAt)</td><td>@e.Channel!.Name</td><td><a href="/episodios/@e.Id">@e.Title</a></td><td><Status Value="e.Status" /></td></tr> }</tbody></table></div>
+    }
+</section>
+@inject AIMediaNetwork.Application.Abstractions.PublishingOptions Publishing
+@code {
+    private int active, channels, inProduction, published, topics;
+    private decimal cost, budget;
+    private bool simulated;
+    private List<ApprovalTask> approvals = [];
+    private List<StepExecution> failed = [];
+    private List<Episode> next = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var month = new DateTimeOffset(now.Year, now.Month, 1, 0, 0, 0, TimeSpan.Zero);
+        simulated = !Publishing.IsLive;
+        channels = await Db.Channels.CountAsync();
+        active = await Db.Channels.CountAsync(c => c.IsActive);
+        inProduction = await Db.Episodes.CountAsync(e => e.Status == EpisodeStatus.InProduction);
+        published = await Db.Episodes.CountAsync(e => e.Status == EpisodeStatus.Published || e.Status == EpisodeStatus.Scheduled);
+        topics = await Db.Topics.CountAsync(t => t.Status == TopicStatus.New);
+        cost = await Db.Costs.Where(c => c.CreatedAt >= month).SumAsync(c => c.Amount);
+        budget = await Db.Networks.SumAsync(n => n.MonthlyBudget);
+        approvals = await Db.Approvals.AsNoTracking().Include(a => a.Episode).ThenInclude(e => e!.Channel).Where(a => a.Status == ApprovalStatus.Pending).OrderBy(a => a.CreatedAt).Take(8).ToListAsync();
+        failed = await Db.Steps.AsNoTracking().Include(s => s.Workflow).ThenInclude(w => w!.Episode).Where(s => s.Status == StepStatus.Failed && s.Workflow!.Status == WorkflowStatus.Failed).OrderByDescending(s => s.FinishedAt).Take(8).ToListAsync();
+        next = await Db.Episodes.AsNoTracking().Include(e => e.Channel).Where(e => e.PublishAt > now && e.Status != EpisodeStatus.Cancelled).OrderBy(e => e.PublishAt).Take(8).ToListAsync();
+    }
+}
