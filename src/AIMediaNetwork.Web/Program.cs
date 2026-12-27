@@ -16,6 +16,7 @@ using Microsoft.AspNetCore.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddApplication().AddInfrastructure(builder.Configuration).AddAi().AddIntegrations();
+builder.Services.AddTransient<AIMediaNetwork.Web.Components.Shared.PageDb>();
 builder.Services.AddRazorComponents();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddCascadingAuthenticationState();

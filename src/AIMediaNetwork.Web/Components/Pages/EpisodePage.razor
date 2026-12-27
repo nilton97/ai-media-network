@@ -1,6 +1,7 @@
 @page "/episodios/{Id:guid}"
-@if (episode is null) { <h1>Episódio não encontrado</h1> <p><a href="/episodios">Ver todos os episódios</a></p> }
-else {
+@if (missing) { <h1>Episódio não encontrado</h1> <p><a href="/episodios">Ver todos os episódios</a></p> }
+else if (episode is not null)
+{
 <PageTitle>@episode.Title</PageTitle>
 <p class="crumb"><a href="/episodios">Episódios</a> / @episode.Channel!.Name</p>
 <h1>@episode.Title</h1>
@@ -72,7 +73,7 @@ else {
 
 <section><h2>Afirmações e provas</h2>
 @if (claims.Count == 0) { <p class="empty">A investigação ainda não terminou.</p> }
-else { <ul class="claims">@foreach (var c in claims) { <li><Status Value="c.Verdict" /> @c.Text @foreach (var e in c.Evidence) { <a href="@e.Url" rel="noopener noreferrer" target="_blank">@Host(e.Url)</a> } @if (c.Verdict != ClaimVerdict.Supported) { <small>@c.Reason</small> }</li> }</ul> }
+else { <ul class="claims">@foreach (var c in claims) { <li><Status Value="c.Verdict" /> @c.Text @foreach (var e in c.Evidence) { @(" ")<a href="@e.Url" rel="noopener noreferrer" target="_blank">@Host(e.Url)</a> } @if (c.Verdict != ClaimVerdict.Supported) { <small>@c.Reason</small> }</li> }</ul> }
 </section>
 
 <section><h2>Percurso</h2>
@@ -84,6 +85,7 @@ else { <ul class="claims">@foreach (var c in claims) { <li><Status Value="c.Verd
 @code {
     [Parameter] public Guid Id { get; set; }
     private Episode? episode;
+    private bool missing;
     private BudgetStatus? budget;
     private ScriptVersion? script;
     private ApprovalTask? pending;
@@ -98,8 +100,9 @@ else { <ul class="claims">@foreach (var c in claims) { <li><Status Value="c.Verd
 
     protected override async Task OnInitializedAsync()
     {
-        episode = await Db.Episodes.AsNoTracking().Include(e => e.Channel).Include(e => e.Program).FirstOrDefaultAsync(e => e.Id == Id);
-        if (episode is null) return;
+        // A página desenha-se a meio do carregamento, por isso o episódio só é atribuído no fim.
+        var loaded = await Db.Episodes.AsNoTracking().Include(e => e.Channel).Include(e => e.Program).FirstOrDefaultAsync(e => e.Id == Id);
+        if (loaded is null) { missing = true; return; }
         budget = await Costs.StatusAsync(Id, default);
         steps = await Db.Steps.AsNoTracking().Where(s => s.Workflow!.EpisodeId == Id).OrderBy(s => s.CreatedAt).ThenBy(s => s.Id).ToListAsync();
         failed = steps.LastOrDefault() is { Status: StepStatus.Failed } last ? last : null;
@@ -114,6 +117,7 @@ else { <ul class="claims">@foreach (var c in claims) { <li><Status Value="c.Verd
         checks = await Db.QualityChecks.AsNoTracking().Where(c => c.StepId == quality).OrderBy(c => c.Id).ToListAsync();
         if (steps.LastOrDefault(s => s.Type == StepType.ScriptFactCheck && s.Status == StepStatus.Completed)?.Output is { Length: > 0 } json)
             issues = System.Text.Json.JsonSerializer.Deserialize<Review>(json, Json.Options)?.Issues ?? [];
+        episode = loaded;
     }
 
     private static string Host(string url) => Uri.TryCreate(url, UriKind.Absolute, out var u) ? u.Host : url;

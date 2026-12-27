@@ -70,11 +70,17 @@ public class SimulatedModel : ITextModel
         var turns = d.GetProperty("dialogue").GetProperty("turns").EnumerateArray().ToList();
         var lines = turns.Select((t, i) => new ScriptLineOutput(t.GetProperty("speaker").GetString()!, t.GetProperty("text").GetString()!,
             t.GetProperty("claims").EnumerateArray().Select(c => c.GetInt32()).ToList(),
-            i == 2 ? new VisualOutput("Card", "Em resumo", turns.Take(3).Select(x => string.Join(' ', x.GetProperty("text").GetString()!.Split(' ').Take(6))).ToList(), null) : new VisualOutput("Studio", null, null, null))).ToList();
+            i == 2 ? new VisualOutput("Card", "Em resumo", turns.Take(3).Select(x => Shorten(x.GetProperty("text").GetString()!)).ToList(), null) : new VisualOutput("Studio", null, null, null))).ToList();
         lines.Add(new(lines[0].Speaker, "E tu, o que achas? Conta-nos nos comentários.", [], new VisualOutput("Studio", null, null, null)));
         return new(title, $"{title}\n\nTexto gerado pelo modelo simulado.", ["simulado"], lines, new() { ["en"] = new($"[EN] {title}", "Simulated translation."), ["es"] = new($"[ES] {title}", "Traducción simulada.") });
     }
 
     private static IEnumerable<string> Sentences(string text) =>
         text.Split(['.', '!', '?', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Where(s => s.Split(' ').Length is >= 5 and <= 45).Select(s => s + ".");
+
+    private static string Shorten(string text)
+    {
+        var words = text.Split(' ');
+        return words.Length <= 7 ? text : string.Join(' ', words.Take(7)) + "…";
+    }
 }

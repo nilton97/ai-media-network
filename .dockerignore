@@ -1,0 +1,10 @@
+**/bin
+**/obj
+**/__pycache__
+**/.pytest_cache
+.git
+.env
+data
+docs
+ai-services/media-processing/models
+ai-services/media-processing/cache

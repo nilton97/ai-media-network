@@ -1,0 +1,74 @@
+name: ai-media-network
+
+x-dotnet: &dotnet
+  restart: unless-stopped
+  environment: &dotnet-env
+    ConnectionStrings__Database: Host=postgres;Database=amn;Username=amn;Password=${POSTGRES_PASSWORD:?Corre infrastructure/gerar-env.sh}
+    Rabbit__Uri: amqp://amn:${RABBIT_PASSWORD:?Corre infrastructure/gerar-env.sh}@rabbitmq:5672/
+    Security__EncryptionKey: ${ENCRYPTION_KEY:?Corre infrastructure/gerar-env.sh}
+    Admin__Email: ${ADMIN_EMAIL:?Define ADMIN_EMAIL no .env}
+    Admin__Password: ${ADMIN_PASSWORD:?Corre infrastructure/gerar-env.sh}
+    Api__Key: ${API_KEY:-}
+    Publishing__Mode: ${PUBLISHING_MODE:-Simulado}
+    AI__OpenAI__ApiKey: ${OPENAI_API_KEY:-}
+    AI__xAI__ApiKey: ${XAI_API_KEY:-}
+    AI__Anthropic__ApiKey: ${ANTHROPIC_API_KEY:-}
+    AI__Gemini__ApiKey: ${GEMINI_API_KEY:-}
+    YouTube__ClientId: ${YOUTUBE_CLIENT_ID:-}
+    YouTube__ClientSecret: ${YOUTUBE_CLIENT_SECRET:-}
+    Proxy__Trusted: ${PROXY_TRUSTED:-false}
+  volumes: ["storage:/data/storage", "keys:/data/keys"]
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment: { POSTGRES_DB: amn, POSTGRES_USER: amn, POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}" }
+    volumes: ["postgres:/var/lib/postgresql/data"]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U amn -d amn"], interval: 5s, timeout: 3s, retries: 20 }
+
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    hostname: rabbitmq
+    restart: unless-stopped
+    environment: { RABBITMQ_DEFAULT_USER: amn, RABBITMQ_DEFAULT_PASS: "${RABBIT_PASSWORD}" }
+    volumes: ["rabbitmq:/var/lib/rabbitmq"]
+    ports: ["127.0.0.1:15672:15672"]
+    healthcheck: { test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"], interval: 10s, timeout: 10s, retries: 20 }
+
+  web:
+    <<: *dotnet
+    build: { context: ., dockerfile: infrastructure/dotnet.Dockerfile, args: { PROJECT: AIMediaNetwork.Web } }
+    ports: ["127.0.0.1:${WEB_PORT:-8080}:8080"]
+    depends_on: { postgres: { condition: service_healthy } }
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /saude HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && grep -q '200 OK' <&3"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  workers:
+    <<: *dotnet
+    build: { context: ., dockerfile: infrastructure/dotnet.Dockerfile, args: { PROJECT: AIMediaNetwork.Workers } }
+    depends_on: { web: { condition: service_healthy }, rabbitmq: { condition: service_healthy } }
+
+  media:
+    build: ai-services/media-processing
+    restart: unless-stopped
+    environment:
+      RABBIT_URI: amqp://amn:${RABBIT_PASSWORD}@rabbitmq:5672/
+      INFERENCE_URL: ${INFERENCE_URL:-}
+      INFERENCE_KEY: ${INFERENCE_KEY:-}
+    volumes: ["storage:/data/storage", "layers:/data/layers"]
+    depends_on: { rabbitmq: { condition: service_healthy }, workers: { condition: service_started } }
+
+  # Só arranca com: docker compose --profile gpu up -d
+  inference:
+    profiles: [gpu]
+    build: { context: ai-services/inference, args: { GPU: "1" } }
+    restart: unless-stopped
+    environment: { INFERENCE_KEY: "${INFERENCE_KEY:-}", INFERENCE_ENGINE: wan }
+    volumes: ["inference:/data"]
+    deploy: { resources: { reservations: { devices: [{ driver: nvidia, count: 1, capabilities: [gpu] }] } } }
+
+volumes: { postgres: , rabbitmq: , storage: , keys: , layers: , inference: }

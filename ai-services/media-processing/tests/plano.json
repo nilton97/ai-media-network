@@ -1,0 +1,55 @@
+{
+  "episodeId": "00000000-0000-0000-0000-000000000001",
+  "theme": "futureverse",
+  "brand": "FutureVerse Robôs",
+  "title": "Porque é tão difícil dobrar uma toalha?",
+  "language": "pt",
+  "speakers": [
+    {
+      "name": "Tomo",
+      "seat": "B",
+      "voice": "pm_alex"
+    },
+    {
+      "name": "Nova",
+      "seat": "A",
+      "voice": "pf_dora"
+    }
+  ],
+  "lines": [
+    {
+      "number": 1,
+      "speaker": "Nova",
+      "seat": "A",
+      "text": "Um tabuleiro de xadrez tem 64 casas e cada peça fica exatamente onde a deixaram. Guarda este dado.",
+      "visual": "Studio",
+      "heading": "",
+      "items": [],
+      "prompt": ""
+    },
+    {
+      "number": 2,
+      "speaker": "Tomo",
+      "seat": "B",
+      "text": "Uma toalha pode dobrar em qualquer ponto e esconde metade de si própria. Aqui está o ponto difícil.",
+      "visual": "Studio",
+      "heading": "",
+      "items": [],
+      "prompt": ""
+    },
+    {
+      "number": 3,
+      "speaker": "Nova",
+      "seat": "A",
+      "text": "As câmaras de um robô não conseguem ver o tecido que fica tapado. E isso muda a conversa.",
+      "visual": "Card",
+      "heading": "Em resumo",
+      "items": [
+        "Um tabuleiro de xadrez tem 64",
+        "Uma toalha pode dobrar em qualquer",
+        "As câmaras de um robô não"
+      ],
+      "prompt": ""
+    }
+  ]
+}

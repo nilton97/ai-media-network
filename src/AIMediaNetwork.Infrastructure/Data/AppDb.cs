@@ -64,6 +64,7 @@ public partial class AppDb(DbContextOptions<AppDb> options) : DbContext(options)
         b.Entity<TvProgram>().ToTable("programs").HasIndex(x => new { x.NetworkId, x.Name }).IsUnique();
         b.Entity<ChannelProgram>().HasKey(x => new { x.ChannelId, x.ProgramId });
         b.Entity<ProgramCharacter>().HasKey(x => new { x.ProgramId, x.CharacterId });
+        b.Entity<TvProgram>().HasMany(x => x.Characters).WithOne().HasForeignKey(x => x.ProgramId);
         b.Entity<ProgramCharacter>().HasOne(x => x.Character).WithMany().HasForeignKey(x => x.CharacterId);
         b.Entity<ProgramSlot>().ToTable("slots");
         b.Entity<ProgramSlot>().HasOne<ChannelProgram>().WithMany().HasForeignKey(x => new { x.ChannelId, x.ProgramId });

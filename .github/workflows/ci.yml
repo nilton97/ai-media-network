@@ -1,0 +1,57 @@
+name: CI
+on:
+  push: { branches: [main] }
+  pull_request:
+permissions: { contents: read }
+concurrency: { group: "ci-${{ github.ref }}", cancel-in-progress: true }
+
+jobs:
+  dotnet:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env: { POSTGRES_PASSWORD: postgres }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 20
+    env: { AMN_TEST_DATABASE: "Host=localhost;Username=postgres;Password=postgres" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { global-json-file: global.json }
+      - run: dotnet build AIMediaNetwork.slnx -c Release
+      - run: dotnet test AIMediaNetwork.slnx -c Release --no-build --logger "console;verbosity=normal"
+
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-inter fonts-dejavu-core
+      - run: pip install pytest httpx -r ai-services/inference/requirements.txt -r ai-services/media-processing/requirements.txt
+      - run: python -m pytest -q
+        working-directory: ai-services/inference
+      - run: python -m pytest -q
+        working-directory: ai-services/media-processing
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: infrastructure/gerar-env.sh ci@exemplo.pt
+      - run: docker compose build
+      - run: docker compose up -d --wait --wait-timeout 300
+      - name: O dashboard responde e a API vê os 19 canais
+        run: |
+          curl -fsS http://127.0.0.1:8080/saude
+          curl -fsS http://127.0.0.1:8080/entrar | grep -q 'name="password"'
+          key=$(grep '^API_KEY=' .env | cut -d= -f2)
+          test "$(curl -fsS -H "Authorization: Bearer $key" http://127.0.0.1:8080/api/v1/channels | jq length)" = 19
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/api/v1/channels)" = 401
+      - name: O serviço de media ligou-se à fila
+        run: timeout 90 sh -c 'until docker compose logs media | grep -q "de epis"; do sleep 3; done'
+      - name: Produz um episódio curto dentro da imagem
+        run: docker compose exec -T media python tests/producao.py /tmp/episodio
+      - if: failure()
+        run: docker compose logs --tail 80

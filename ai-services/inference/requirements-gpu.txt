@@ -1,0 +1,7 @@
+accelerate>=1.1
+diffusers>=0.35
+ftfy>=6.3
+imageio>=2.36
+imageio-ffmpeg>=0.5
+sentencepiece>=0.2
+transformers>=4.50

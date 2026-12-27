@@ -240,10 +240,9 @@ CREATE TABLE prompts (
 CREATE TABLE program_characters (
     program_id uuid NOT NULL,
     character_id uuid NOT NULL,
-    tv_program_id uuid,
     CONSTRAINT pk_program_characters PRIMARY KEY (program_id, character_id),
     CONSTRAINT fk_program_characters_characters_character_id FOREIGN KEY (character_id) REFERENCES characters (id) ON DELETE CASCADE,
-    CONSTRAINT fk_program_characters_programs_tv_program_id FOREIGN KEY (tv_program_id) REFERENCES programs (id)
+    CONSTRAINT fk_program_characters_programs_program_id FOREIGN KEY (program_id) REFERENCES programs (id) ON DELETE CASCADE
 );
 
 
@@ -518,9 +517,6 @@ CREATE UNIQUE INDEX ix_platform_accounts_channel_id_platform ON platform_account
 
 
 CREATE INDEX ix_program_characters_character_id ON program_characters (character_id);
-
-
-CREATE INDEX ix_program_characters_tv_program_id ON program_characters (tv_program_id);
 
 
 CREATE UNIQUE INDEX ix_programs_network_id_name ON programs (network_id, name);

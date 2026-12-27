@@ -1,0 +1,17 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/AIMediaNetwork.AI/AIMediaNetwork.AI.csproj" />
+    <Project Path="src/AIMediaNetwork.API/AIMediaNetwork.API.csproj" />
+    <Project Path="src/AIMediaNetwork.Application/AIMediaNetwork.Application.csproj" />
+    <Project Path="src/AIMediaNetwork.Domain/AIMediaNetwork.Domain.csproj" />
+    <Project Path="src/AIMediaNetwork.Infrastructure/AIMediaNetwork.Infrastructure.csproj" />
+    <Project Path="src/AIMediaNetwork.Integrations/AIMediaNetwork.Integrations.csproj" />
+    <Project Path="src/AIMediaNetwork.Web/AIMediaNetwork.Web.csproj" />
+    <Project Path="src/AIMediaNetwork.Workers/AIMediaNetwork.Workers.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ArchitectureTests/ArchitectureTests.csproj" />
+    <Project Path="tests/IntegrationTests/IntegrationTests.csproj" />
+    <Project Path="tests/UnitTests/UnitTests.csproj" />
+  </Folder>
+</Solution>

@@ -28,9 +28,20 @@ public sealed class RabbitConnection(IConfiguration configuration) : IAsyncDispo
             {
                 if (connection is not null) await connection.DisposeAsync();
                 var uri = configuration["Rabbit:Uri"] ?? throw new InvalidOperationException("Falta a configuração Rabbit:Uri.");
-                connection = await new ConnectionFactory { Uri = new Uri(uri), ClientProvidedName = AppDomain.CurrentDomain.FriendlyName }.CreateConnectionAsync(ct);
-                await using var setup = await connection.CreateChannelAsync(cancellationToken: ct);
-                await DeclareAsync(setup, ct);
+                connection = null;
+                var candidate = await new ConnectionFactory { Uri = new Uri(uri), ClientProvidedName = AppDomain.CurrentDomain.FriendlyName }.CreateConnectionAsync(ct);
+                try
+                {
+                    await using var setup = await candidate.CreateChannelAsync(cancellationToken: ct);
+                    await DeclareAsync(setup, ct);
+                }
+                catch
+                {
+                    // Só se guarda a ligação com as filas todas criadas. Caso contrário, faltariam filas sem ninguém dar por isso.
+                    await candidate.DisposeAsync();
+                    throw;
+                }
+                connection = candidate;
             }
             return await connection.CreateChannelAsync(new CreateChannelOptions(confirms, confirms, consumerDispatchConcurrency: concurrency), ct);
         }
@@ -45,8 +56,14 @@ public sealed class RabbitConnection(IConfiguration configuration) : IAsyncDispo
         await channel.QueueBindAsync("dead", DeadExchange, "", cancellationToken: ct);
         foreach (var queue in Queues)
         {
-            await channel.QueueDeclareAsync(queue, durable: true, exclusive: false, autoDelete: false,
-                arguments: new Dictionary<string, object?> { ["x-dead-letter-exchange"] = DeadExchange }, cancellationToken: ct);
+            var arguments = new Dictionary<string, object?> { ["x-dead-letter-exchange"] = DeadExchange };
+            // Um episódio pode demorar mais do que os 30 minutos que o RabbitMQ dá por omissão.
+            if (queue == ProductionStep.JobKey)
+            {
+                arguments["x-queue-type"] = "quorum";
+                arguments["x-consumer-timeout"] = 4 * 60 * 60 * 1000;
+            }
+            await channel.QueueDeclareAsync(queue, durable: true, exclusive: false, autoDelete: false, arguments: arguments, cancellationToken: ct);
             await channel.QueueBindAsync(queue, Exchange, queue, cancellationToken: ct);
         }
     }
