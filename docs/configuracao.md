@@ -14,7 +14,7 @@ Basta uma chave: `OPENAI_API_KEY`, `XAI_API_KEY`, `ANTHROPIC_API_KEY` ou `GEMINI
 
 1. Na Google Cloud, cria um projeto e ativa a YouTube Data API v3 e a YouTube Analytics API.
 2. Configura o ecrã de consentimento e cria uma credencial OAuth do tipo aplicação Web.
-3. Como endereço de retorno, usa `http://localhost:8080/contas/retorno`, ou o teu domínio com HTTPS.
+3. Como endereço de retorno, usa `http://localhost:8080/contas/retorno` (com a tua `WEB_PORT`), ou o teu domínio com HTTPS.
 4. Põe `YOUTUBE_CLIENT_ID` e `YOUTUBE_CLIENT_SECRET` no `.env`.
 5. Em **Contas YouTube**, liga cada canal. Os 19 canais têm de existir no YouTube.
 6. Quando quiseres publicar mesmo, muda `PUBLISHING_MODE` para `YouTube`.

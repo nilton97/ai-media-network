@@ -7,7 +7,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY modelos.sh .
-RUN sh modelos.sh /models
+RUN sed -i 's/\r$//' modelos.sh && sh modelos.sh /models
 COPY . .
 RUN mkdir -p /data/storage /data/layers && useradd --uid 1654 --create-home media && chown -R 1654:1654 /data
 USER 1654

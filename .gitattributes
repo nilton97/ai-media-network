@@ -1,0 +1,4 @@
+# LF em todo o lado: os scripts correm dentro de contentores Linux, mesmo quando o clone é feito no Windows.
+* text=auto eol=lf
+*.webp binary
+*.mp4 binary

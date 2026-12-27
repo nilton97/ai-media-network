@@ -33,7 +33,7 @@ services:
     restart: unless-stopped
     environment: { RABBITMQ_DEFAULT_USER: amn, RABBITMQ_DEFAULT_PASS: "${RABBIT_PASSWORD}" }
     volumes: ["rabbitmq:/var/lib/rabbitmq"]
-    ports: ["127.0.0.1:15672:15672"]
+    ports: ["127.0.0.1:${RABBIT_UI_PORT:-15672}:15672"]
     healthcheck: { test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"], interval: 10s, timeout: 10s, retries: 20 }
 
   web:

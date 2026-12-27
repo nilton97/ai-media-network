@@ -22,6 +22,27 @@ jobs:
       - run: dotnet build AIMediaNetwork.slnx -c Release
       - run: dotnet test AIMediaNetwork.slnx -c Release --no-build --logger "console;verbosity=normal"
 
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cria o .env no Windows PowerShell com a porta 8080 ocupada
+        shell: powershell
+        run: |
+          $busy = New-Object System.Net.Sockets.TcpListener([System.Net.IPAddress]::Any, 8080)
+          $busy.Start()
+          powershell -ExecutionPolicy Bypass -File infrastructure\gerar-env.ps1 ci@exemplo.pt
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $busy.Stop()
+          $env_ = @{}; Get-Content .env | Where-Object { $_ -match '^[A-Z_]+=' } | ForEach-Object { $n, $v = $_ -split '=', 2; $env_[$n] = $v }
+          if ($env_.WEB_PORT -eq '8080') { throw 'Escolheu uma porta ocupada' }
+          if ($env_.ADMIN_EMAIL -ne 'ci@exemplo.pt' -or $env_.ADMIN_PASSWORD.Length -ne 20) { throw 'Dados de entrada errados' }
+          if ([Convert]::FromBase64String($env_.ENCRYPTION_KEY).Length -ne 32) { throw 'Chave errada' }
+          if ([IO.File]::ReadAllBytes("$pwd\.env")[0] -ne 35) { throw 'O .env tem BOM' }
+          if ((Get-Content -Raw ai-services\media-processing\modelos.sh).Contains("`r")) { throw 'modelos.sh com CRLF' }
+          docker compose config -q
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
   python:
     runs-on: ubuntu-latest
     steps:

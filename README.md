@@ -8,6 +8,8 @@ São 19 nichos com um canal cada, agrupados em 8 marcas. Os 6 canais da primeira
 
 Precisas de Docker com Compose e cerca de 10 GB livres.
 
+Linux e macOS:
+
 ```bash
 git clone https://github.com/nilton97/ai-media-network.git
 cd ai-media-network
@@ -15,9 +17,18 @@ infrastructure/gerar-env.sh o-teu-email@exemplo.pt
 docker compose up -d --build
 ```
 
-Abre http://localhost:8080 e entra com o teu email e com a palavra-passe que ficou em `ADMIN_PASSWORD`, no ficheiro `.env`.
+Abre http://localhost:8080, ou a porta que está em `WEB_PORT`, e entra com o teu email e com a palavra-passe que ficou em `ADMIN_PASSWORD`, no ficheiro `.env`.
 
-No Windows, corre o `gerar-env.sh` no Git Bash ou no WSL.
+Windows, no PowerShell:
+
+```powershell
+git clone https://github.com/nilton97/ai-media-network.git
+cd ai-media-network
+powershell -ExecutionPolicy Bypass -File infrastructure\gerar-env.ps1 o-teu-email@exemplo.pt
+docker compose up -d --build
+```
+
+Este script procura portas livres e diz-te o endereço a abrir.
 
 ## O primeiro episódio
 
