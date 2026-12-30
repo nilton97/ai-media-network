@@ -3,9 +3,10 @@
 else if (episode is not null)
 {
 <PageTitle>@episode.Title</PageTitle>
-<p class="crumb"><a href="/episodios">Episódios</a> / @episode.Channel!.Name</p>
+<p class="crumb"><a href="/">Os teus vídeos</a> / @episode.Channel!.Name</p>
 <h1>@episode.Title</h1>
-<p class="meta"><Status Value="episode.Status" /> <span>@episode.Program!.Name</span> <span>Emissão: @Names.When(episode.PublishAt)</span> <span>Custo: @Names.Money(budget!.EpisodeSpent) de @Names.Money(budget.EpisodeLimit)</span></p>
+<div id="estado" data-refresh="@(state!.Working ? 10 : 0)" data-reload><p class="meta"><span class="state @state.Tone">@state.Text</span>@if (episode.PublishAt is not null) { <span>Emissão: @Names.When(episode.PublishAt)</span> } <span>Custo: @Names.Money(budget!.EpisodeSpent) de @Names.Money(budget.EpisodeLimit)</span></p>
+@if (state.Working) { <progress max="100" value="@state.Percent" aria-label="Progresso"></progress> <p class="empty">Podes fechar esta página. O vídeo continua a ser feito.</p> }</div>
 @if (episode.UsedSimulation) { <p class="note">Este episódio passou pelo modelo simulado. Serve para testar o processo e não pode ser publicado.</p> }
 @if (failed is not null)
 {
@@ -17,26 +18,41 @@ else if (episode is not null)
 {
     <section><h2>Vídeo</h2>
     <video controls preload="metadata" src="/media/@video.Id" poster="@(thumbnail is null ? null : $"/media/{thumbnail.Id}")">@if (captions is not null) { <track kind="captions" srclang="pt" label="Português" src="/media/@captions.Id" default /> }</video>
-    @if (checks.Count > 0) { <ul class="checks">@foreach (var c in checks) { <li class="@(c.Passed ? "ok" : c.IsBlocking ? "erro" : "aviso")"><b>@c.Rule</b> @c.Detail</li> }</ul> }
+    @if (checks.Count > 0) { <details class="detail" open="@checks.Any(c => !c.Passed)"><summary>Verificação técnica <span>@checks.Count(c => c.Passed) de @checks.Count</span></summary><ul class="checks">@foreach (var c in checks) { <li class="@(c.Passed ? "ok" : c.IsBlocking ? "erro" : "aviso")"><b>@c.Rule</b> @c.Detail</li> }</ul></details> }
     </section>
 }
 
 @if (pending is { Kind: ApprovalKind.Video })
 {
     <AuthorizeView Policy="Aprovar">
-    <section class="decide"><h2>Aprovar o vídeo</h2>
+    <section class="decide"><h2>Está bom?</h2>
+        @if (issues.Count > 0) { <div class="note check"><b>Confirma estes números antes de aprovar:</b> @string.Join("; ", issues.Select(i => $"fala {i.Line}, {i.Problem}")).</div> }
         <form method="post" action="/acoes/aprovacoes/@pending.Id/video"><AntiforgeryToken />
-            <fieldset><legend>Contém pessoas, lugares ou acontecimentos realistas criados por IA?</legend><label class="inline"><input type="radio" name="synthetic" value="sim" required /> Sim, declarar ao YouTube</label><label class="inline"><input type="radio" name="synthetic" value="nao" /> Não</label></fieldset>
-            <fieldset><legend>É feito para crianças?</legend><label class="inline"><input type="radio" name="kids" value="sim" required /> Sim</label><label class="inline"><input type="radio" name="kids" value="nao" /> Não</label></fieldset>
-            <button>Aprovar vídeo</button>
+            <fieldset><legend>Contém pessoas, lugares ou acontecimentos realistas criados por IA?</legend><label class="inline"><input type="radio" name="synthetic" value="sim" checked="@hasClips" required /> Sim, declarar ao YouTube</label><label class="inline"><input type="radio" name="synthetic" value="nao" checked="@(!hasClips)" /> Não</label></fieldset>
+            <fieldset><legend>É feito para crianças?</legend><label class="inline"><input type="radio" name="kids" value="sim" checked="@episode.Channel.Niche!.IsForKids" required /> Sim</label><label class="inline"><input type="radio" name="kids" value="nao" checked="@(!episode.Channel.Niche.IsForKids)" /> Não</label></fieldset>
+            <button class="big">Aprovar vídeo</button>
         </form>
+        <details><summary>Quero mudar algo</summary>
         <form method="post" action="/acoes/aprovacoes/@pending.Id/corrigir"><AntiforgeryToken />
             <label>O que tem de mudar?<textarea name="comment" rows="3" required></textarea></label>
-            <label>Voltar a<select name="target"><option value="Production">Produção: o guião fica igual</option><option value="Script">Guião</option><option value="Dialogue">Diálogo</option></select></label>
+            <label>Como corrigir<select name="target"><option value="Script">Reescrever o guião</option><option value="Dialogue">Refazer a conversa toda</option><option value="Production">Só voltar a gerar o vídeo</option></select></label>
             <button class="quiet">Pedir correção</button>
-        </form>
+        </form></details>
     </section>
     </AuthorizeView>
+}
+
+@if (episode.Status == EpisodeStatus.ReadyToPublish && state.Percent == 100 && !episode.UsedSimulation && video is not null && script is not null)
+{
+    <section class="kit"><h2>Pôr no YouTube</h2>
+    <p>O sistema ainda não publica sozinho neste canal. Leva dois minutos à mão:</p>
+    <ol>
+        <li><div class="bar"><a class="button" href="/media/@video.Id" download="@(Slug(script.Title)).mp4">Descarregar vídeo</a>@if (thumbnail is not null) { <a class="button quiet" href="/media/@thumbnail.Id" download="@(Slug(script.Title)).jpg">Miniatura</a> }@if (srt is not null) { <a class="button quiet" href="/media/@srt.Id" download="@(Slug(script.Title)).srt">Legendas</a> }</div></li>
+        <li><a href="https://studio.youtube.com" target="_blank" rel="noopener noreferrer">Abre o YouTube Studio</a> e escolhe Criar, Carregar vídeos.</li>
+        <li><label>Título<input id="titulo" readonly value="@script.Title" /></label><button type="button" class="quiet" data-copy="titulo">Copiar título</button>
+            <label>Descrição<textarea id="descricao" rows="5" readonly>@script.Description</textarea></label><button type="button" class="quiet" data-copy="descricao">Copiar descrição</button></li>
+        <li><AuthorizeView Policy="Aprovar"><form method="post" action="/acoes/episodios/@Id/publicado"><AntiforgeryToken /><button>Já publiquei</button></form></AuthorizeView></li>
+    </ol></section>
 }
 
 @if (script is not null)
@@ -71,15 +87,15 @@ else if (episode is not null)
     </section>
 }
 
-<section><h2>Afirmações e provas</h2>
+<details class="detail"><summary>Factos e fontes <span>@claims.Count</span></summary>
 @if (claims.Count == 0) { <p class="empty">A investigação ainda não terminou.</p> }
 else { <ul class="claims">@foreach (var c in claims) { <li><Status Value="c.Verdict" /> @c.Text @foreach (var e in c.Evidence) { @(" ")<a href="@e.Url" rel="noopener noreferrer" target="_blank">@Host(e.Url)</a> } @if (c.Verdict != ClaimVerdict.Supported) { <small>@c.Reason</small> }</li> }</ul> }
-</section>
+</details>
 
-<section><h2>Percurso</h2>
+<details class="detail" open="@(failed is not null)"><summary>Etapas</summary>
 <ol class="steps">@foreach (var s in steps) { <li><span>@Names.Of(s.Type)@(s.Revision > 1 ? $" ({s.Revision}.ª vez)" : "")</span><Status Value="s.Status" /><span class="num">@(s.FinishedAt is { } f && s.StartedAt is { } b ? Duration(f - b) : "")</span>@if (s.Feedback != "") { <small>@s.Feedback</small> }</li> }</ol>
 @if (episode.Status == EpisodeStatus.InProduction) { <AuthorizeView Policy="Produzir"><form method="post" action="/acoes/episodios/@Id/cancelar" data-confirm="Cancelar este episódio? O trabalho feito fica guardado, mas o processo não continua."><AntiforgeryToken /><button class="danger">Cancelar episódio</button></form></AuthorizeView> }
-</section>
+</details>
 }
 @inject CostService Costs
 @code {
@@ -90,7 +106,9 @@ else { <ul class="claims">@foreach (var c in claims) { <li><Status Value="c.Verd
     private ScriptVersion? script;
     private ApprovalTask? pending;
     private StepExecution? failed;
-    private MediaAsset? video, thumbnail, captions;
+    private MediaAsset? video, thumbnail, captions, srt;
+    private Progress? state;
+    private bool hasClips;
     private List<StepExecution> steps = [];
     private List<Claim> claims = [];
     private List<QualityCheck> checks = [];
@@ -101,10 +119,11 @@ else { <ul class="claims">@foreach (var c in claims) { <li><Status Value="c.Verd
     protected override async Task OnInitializedAsync()
     {
         // A página desenha-se a meio do carregamento, por isso o episódio só é atribuído no fim.
-        var loaded = await Db.Episodes.AsNoTracking().Include(e => e.Channel).Include(e => e.Program).FirstOrDefaultAsync(e => e.Id == Id);
+        var loaded = await Db.Episodes.AsNoTracking().Include(e => e.Channel).ThenInclude(c => c!.Niche).FirstOrDefaultAsync(e => e.Id == Id);
         if (loaded is null) { missing = true; return; }
         budget = await Costs.StatusAsync(Id, default);
         steps = await Db.Steps.AsNoTracking().Where(s => s.Workflow!.EpisodeId == Id).OrderBy(s => s.CreatedAt).ThenBy(s => s.Id).ToListAsync();
+        state = Progress.Of(loaded, steps.LastOrDefault());
         failed = steps.LastOrDefault() is { Status: StepStatus.Failed } last ? last : null;
         script = await Db.Scripts.AsNoTracking().Where(s => s.EpisodeId == Id).OrderByDescending(s => s.Number).FirstOrDefaultAsync();
         pending = await Db.Approvals.AsNoTracking().FirstOrDefaultAsync(a => a.EpisodeId == Id && a.Status == ApprovalStatus.Pending);
@@ -113,6 +132,8 @@ else { <ul class="claims">@foreach (var c in claims) { <li><Status Value="c.Verd
         video = assets.FirstOrDefault(a => a.Kind == "video");
         thumbnail = assets.FirstOrDefault(a => a.Kind == "thumbnail");
         captions = assets.FirstOrDefault(a => a.Kind == "legendas-web");
+        srt = assets.FirstOrDefault(a => a.Kind == "legendas");
+        hasClips = assets.Any(a => a.Kind == "clipe");
         var quality = steps.LastOrDefault(s => s.Type == StepType.Quality)?.Id;
         checks = await Db.QualityChecks.AsNoTracking().Where(c => c.StepId == quality).OrderBy(c => c.Id).ToListAsync();
         if (steps.LastOrDefault(s => s.Type == StepType.ScriptFactCheck && s.Status == StepStatus.Completed)?.Output is { Length: > 0 } json)
@@ -120,6 +141,7 @@ else { <ul class="claims">@foreach (var c in claims) { <li><Status Value="c.Verd
         episode = loaded;
     }
 
+    private static string Slug(string title) => string.Join(' ', new string(title.Select(c => char.IsLetterOrDigit(c) ? c : ' ').ToArray()).Split(' ', StringSplitOptions.RemoveEmptyEntries));
     private static string Host(string url) => Uri.TryCreate(url, UriKind.Absolute, out var u) ? u.Host : url;
     private static string Duration(TimeSpan t) => t.TotalSeconds < 60 ? $"{t.TotalSeconds:0} s" : $"{(int)t.TotalMinutes} min {t.Seconds:00} s";
 }

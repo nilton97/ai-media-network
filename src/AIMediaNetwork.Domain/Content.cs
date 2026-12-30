@@ -38,6 +38,8 @@ public class Episode : Entity
     public bool? MadeForKids { get; set; }
     /// <summary>Verdadeiro se alguma etapa usou um modelo simulado. Impede a publicação real.</summary>
     public bool UsedSimulation { get; set; }
+    /// <summary>Criado com um clique: o guião segue sem parar e a pessoa só aprova o vídeo.</summary>
+    public bool IsAutomatic { get; set; }
     public List<Claim> Claims { get; set; } = [];
     public List<ScriptVersion> Scripts { get; set; } = [];
     public List<MediaAsset> Assets { get; set; } = [];

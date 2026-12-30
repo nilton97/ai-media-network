@@ -27,7 +27,14 @@ public abstract class HttpTextModel(HttpClient http, IConfiguration configuratio
             if (!response.IsSuccessStatusCode)
             {
                 var text = $"{Provider} respondeu {(int)response.StatusCode}: {(body.Length > 300 ? body[..300] : body)}";
-                if (response.StatusCode is HttpStatusCode.TooManyRequests or HttpStatusCode.RequestTimeout || (int)response.StatusCode >= 500) throw new TransientException(text);
+                if (response.StatusCode == HttpStatusCode.TooManyRequests)
+                {
+                    // Um limite diário não passa com alguns segundos de espera.
+                    if (body.Contains("PerDay", StringComparison.OrdinalIgnoreCase))
+                        throw new DomainException($"O limite diário do {Provider} acabou. Repete a etapa amanhã ou ativa a faturação na conta do fornecedor.");
+                    throw new RateLimitException(text);
+                }
+                if (response.StatusCode is HttpStatusCode.RequestTimeout || (int)response.StatusCode >= 500) throw new TransientException(text);
                 throw new DomainException(text);
             }
             using var json = JsonDocument.Parse(body);

@@ -2,6 +2,7 @@ using System.Text.Json;
 using AIMediaNetwork.AI;
 using AIMediaNetwork.Application;
 using AIMediaNetwork.Application.Abstractions;
+using AIMediaNetwork.Application.Agents;
 using AIMediaNetwork.Application.Services;
 using AIMediaNetwork.Application.Workflow;
 using AIMediaNetwork.Domain;
@@ -10,6 +11,7 @@ using AIMediaNetwork.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 
 namespace AIMediaNetwork.IntegrationTests;
@@ -457,4 +459,131 @@ public class PipelineTests
             Assert.False(await db.Approvals.AnyAsync(a => a.Status == ApprovalStatus.Pending));
         });
     }
+
+    private static async Task<Episode> QuickAsync(World world, string note = "")
+    {
+        var channel = await world.Get<AppDb, Guid>(db => db.Channels.Where(c => c.Name == "FutureVerse Robôs").Select(c => c.Id).FirstAsync());
+        return await world.Get<QuickVideoService, Episode>(q => q.CreateAsync(channel, note, default));
+    }
+
+    private static async Task<World> WithNewsAsync(string mode = "Simulado")
+    {
+        var world = await World.CreateAsync(mode);
+        await world.Use<AppDb>(db => new AutoSetup(db, new ConfigurationBuilder().Build(), NullLogger<AutoSetup>.Instance).RunAsync());
+        var now = DateTimeOffset.UtcNow;
+        world.Pages.Feed.AddRange([
+            new("10 best robot deals this week robotics drone", "https://a.org/lista", "robot robotics drone", now),
+            new("Robot drone behind a paywall in robotics", "https://a.org/fechado", "robot robotics drone", now),
+            new("New robot learns to fold towels at home", "https://a.org/toalhas", "robot", now)]);
+        world.Pages.Text["https://a.org/fechado"] = "Assina para continuar a ler este artigo sobre robôs.";
+        world.Pages.Text["https://a.org/toalhas"] = await world.Pages.ReadTextAsync("x", default) + " As mãos do robô têm sensores de pressão que avisam quando o tecido escorrega. A equipa compara o trabalho com o de uma criança a aprender a vestir-se sozinha pela primeira vez. Os testes seguintes vão usar lençóis e roupa molhada, que pesam mais e colam aos dedos da máquina.";
+        return world;
+    }
+
+    [Fact]
+    public async Task Com_um_clique_escolhe_a_tendencia_e_so_para_na_aprovacao_do_video()
+    {
+        await using var world = await WithNewsAsync();
+        var episode = await QuickAsync(world, "Acho que isto muda as tarefas de casa.");
+        Assert.Equal("New robot learns to fold towels at home", episode.Title);
+        Assert.Equal("Acho que isto muda as tarefas de casa.", episode.AuthorNote);
+        await world.RunAsync(episode.Id);
+        Assert.Equal(StepType.Production, (await world.LastStepAsync(episode.Id)).Type);
+        await world.RenderAsync(episode.Id);
+        await world.RunAsync(episode.Id);
+        Assert.Equal(ApprovalKind.Video, (await world.PendingAsync(episode.Id)).Kind);
+        await Assert.ThrowsAsync<DomainException>(() => QuickAsync(world));
+    }
+
+    [Fact]
+    public async Task Pedir_correcao_a_um_video_automatico_refaz_o_guiao_sem_parar()
+    {
+        await using var world = await WithNewsAsync();
+        var episode = await QuickAsync(world);
+        await world.RunAsync(episode.Id);
+        await world.RenderAsync(episode.Id);
+        await world.RunAsync(episode.Id);
+        await world.Use<ApprovalService>(async a => await a.RejectAsync((await world.PendingAsync(episode.Id)).Id, StepType.Script, "Mais curto", "eu", default));
+        await world.RunAsync(episode.Id);
+        Assert.Equal((StepType.Production, 2), (await world.LastStepAsync(episode.Id) is var s ? (s.Type, s.Revision) : default));
+        await world.Use<AppDb>(async db => Assert.Equal(2, (await db.Scripts.SingleAsync(x => x.EpisodeId == episode.Id && x.IsApproved)).Number));
+    }
+
+    [Fact]
+    public async Task Um_video_automatico_publicado_a_serio_fica_com_hora_e_nao_privado_para_sempre()
+    {
+        await using var world = await WithNewsAsync("YouTube");
+        var episode = await QuickAsync(world);
+        await world.RunAsync(episode.Id);
+        await world.RenderAsync(episode.Id);
+        await world.RunAsync(episode.Id);
+        await world.Use<ApprovalService>(async a => await a.ApproveVideoAsync((await world.PendingAsync(episode.Id)).Id, false, false, "eu", default));
+        await world.Use<AppDb>(async db =>
+        {
+            await db.Episodes.ExecuteUpdateAsync(u => u.SetProperty(e => e.UsedSimulation, false));
+            db.PlatformAccounts.Add(new PlatformAccount { ChannelId = episode.ChannelId, ExternalChannelId = "UC1", ProtectedRefreshToken = "x" });
+            await db.SaveChangesAsync();
+        });
+        await world.RunAsync(episode.Id);
+        Assert.InRange(Assert.Single(world.Publisher.Sent).PublishAt!.Value, DateTimeOffset.UtcNow.AddMinutes(20), DateTimeOffset.UtcNow.AddMinutes(30));
+    }
+
+    [Fact]
+    public async Task O_arranque_liga_o_gemini_e_respeita_as_escolhas_da_pessoa()
+    {
+        await using var world = await World.CreateAsync();
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["AI:Gemini:ApiKey"] = "chave" }).Build();
+        Task Setup() => world.Use<AppDb>(db => new AutoSetup(db, configuration, NullLogger<AutoSetup>.Instance).RunAsync());
+        await Setup();
+        await world.Use<AppDb>(async db =>
+        {
+            Assert.False(await db.Agents.AnyAsync(a => a.AiModel!.Provider == AiProviderKind.Simulated));
+            Assert.True(await db.Agents.AllAsync(a => a.MaxOutputTokens >= 8000));
+            Assert.Equal(12, (await db.Niches.ToListAsync()).Count(n => n.FeedUrls.Count > 0));
+            var niche = await db.Niches.FirstAsync(n => n.Name == "Robótica");
+            niche.FeedUrls = [];
+            await db.SaveChangesAsync();
+        });
+        await Setup();
+        await world.Use<AppDb>(async db =>
+        {
+            Assert.Empty((await db.Niches.FirstAsync(n => n.Name == "Robótica")).FeedUrls);
+            Assert.Equal(1, await db.AiModels.CountAsync(m => m.Provider == AiProviderKind.Gemini));
+        });
+    }
+
+    private class Busy(int failures) : ITextModel
+    {
+        private readonly SimulatedModel inner = new();
+        public int Calls { get; private set; }
+        public AiProviderKind Provider => AiProviderKind.Simulated;
+        public bool IsConfigured => true;
+        public Task<ModelReply> CompleteAsync(ModelRequest request, CancellationToken ct) => ++Calls <= failures ? throw new RateLimitException("429") : inner.CompleteAsync(request, ct);
+    }
+
+    [Fact]
+    public async Task Um_limite_de_pedidos_espera_e_nao_perde_a_etapa()
+    {
+        await using var world = await World.CreateAsync();
+        AgentRunner.RateLimitWait = TimeSpan.FromMilliseconds(5);
+        var episode = await world.NewEpisodeAsync();
+        var busy = new Busy(3);
+        await world.Use<AppDb>(async db =>
+        {
+            var runner = new AgentRunner(db, [busy], new CostService(db, world.Time));
+            var output = await runner.RunAsync<ResearchOutput>(AgentKeys.Research, episode, new { Title = "Robôs", Summary = "", Documents = new[] { new { Url = "https://a.org", Title = "a", Text = await world.Pages.ReadTextAsync("x", default) } } });
+            Assert.True(output.Claims.Count > 0);
+        });
+        Assert.Equal(4, busy.Calls);
+        await world.Use<AppDb>(async db => await Assert.ThrowsAsync<RateLimitException>(() => new AgentRunner(db, [new Busy(99)], new CostService(db, world.Time)).RunAsync<ResearchOutput>(AgentKeys.Research, episode, new { Title = "Robôs" })));
+    }
+
+    [Theory]
+    [InlineData("10 most popular robotics stories of 2026", true)]
+    [InlineData("Robotics Summit 2027 call for speakers ends Dec. 30", true)]
+    [InlineData("Video Friday: Happy Robot Holidays 2026!", true)]
+    [InlineData("Humanoid Robots Take a Step Back From Legs", false)]
+    [InlineData("BYD brings free driving tech to 3 million cars", false)]
+    [InlineData("Rare 140,000-year-old bone reveals new secrets", false)]
+    public void Listas_e_convites_nao_dao_video(string title, bool weak) => Assert.Equal(weak, QuickVideoService.IsWeak(title));
 }

@@ -114,6 +114,22 @@ public static class Actions
             return Flash.Ok(http, $"/grelha?canal={slot.ChannelId}", "Espaço removido.");
         });
 
+        // O caminho simples: um clique cria o vídeo com a tendência do dia.
+        edit.MapPost("/videos", async (HttpContext http, [FromForm] Guid channelId, [FromForm] string? note, QuickVideoService videos, AppDb db, CancellationToken ct) =>
+        {
+            var episode = await videos.CreateAsync(channelId, note ?? "", ct);
+            await Save(db, http, "Criou vídeo", episode.Title, ct);
+            return Flash.Ok(http, "/", $"Tendência escolhida: {episode.Title}. O vídeo está a ser feito.");
+        });
+        approve.MapPost("/episodios/{id:guid}/publicado", async (Guid id, HttpContext http, AppDb db, CancellationToken ct) =>
+        {
+            var episode = await db.Episodes.FirstAsync(e => e.Id == id, ct);
+            if (episode.Status != EpisodeStatus.ReadyToPublish) throw new DomainException("Só um vídeo aprovado pode ser marcado como publicado.");
+            episode.Status = EpisodeStatus.Published;
+            await Save(db, http, "Marcou como publicado", episode.Title, ct);
+            return Flash.Ok(http, "/", "Marcado como publicado.");
+        });
+
         // Temas e episódios
         edit.MapPost("/temas", async (HttpContext http, [FromForm] TopicForm f, TopicService topics, CancellationToken ct) =>
         {

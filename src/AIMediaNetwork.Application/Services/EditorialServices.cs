@@ -46,7 +46,7 @@ public class SchedulingService(IAppDb db)
 
 public class EpisodeService(IAppDb db, WorkflowEngine engine)
 {
-    public async Task<Episode> CreateAsync(Guid topicId, Guid channelId, Guid programId, DateTimeOffset? publishAt, CancellationToken ct)
+    public async Task<Episode> CreateAsync(Guid topicId, Guid channelId, Guid programId, DateTimeOffset? publishAt, CancellationToken ct, bool automatic = false, string authorNote = "")
     {
         var topic = await db.Topics.FirstAsync(t => t.Id == topicId, ct);
         var channel = await db.Channels.Include(c => c.Niche).FirstAsync(c => c.Id == channelId, ct);
@@ -55,7 +55,7 @@ public class EpisodeService(IAppDb db, WorkflowEngine engine)
         if (!await db.ChannelPrograms.AnyAsync(x => x.ChannelId == channelId && x.ProgramId == programId, ct)) throw new DomainException("O programa não pertence a este canal.");
         var forbidden = channel.Niche!.ForbiddenTopics.FirstOrDefault(f => TextTools.Normalize(topic.Title).Contains(TextTools.Normalize(f)));
         if (forbidden is not null) throw new DomainException($"O tema toca em '{forbidden}', que está proibido neste nicho.");
-        var episode = new Episode { ChannelId = channelId, ProgramId = programId, TopicId = topicId, Title = topic.Title, PublishAt = publishAt?.ToUniversalTime() };
+        var episode = new Episode { ChannelId = channelId, ProgramId = programId, TopicId = topicId, Title = topic.Title, PublishAt = publishAt?.ToUniversalTime(), IsAutomatic = automatic, AuthorNote = authorNote.Trim() };
         topic.Status = TopicStatus.Selected;
         db.Episodes.Add(episode);
         engine.Start(episode);

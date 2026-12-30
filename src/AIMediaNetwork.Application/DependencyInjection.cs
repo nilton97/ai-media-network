@@ -12,7 +12,7 @@ public static class DependencyInjection
         services.AddSingleton(TimeProvider.System);
         services.AddScoped<WorkflowEngine>().AddScoped<StepProcessor>().AddScoped<AgentRunner>().AddScoped<CostService>();
         services.AddScoped<EpisodeService>().AddScoped<ApprovalService>().AddScoped<SchedulingService>().AddScoped<TrendService>().AddScoped<TopicService>();
-        services.AddScoped<SlotPlanner>().AddScoped<RenderResultService>().AddScoped<AnalyticsService>();
+        services.AddScoped<SlotPlanner>().AddScoped<QuickVideoService>().AddScoped<RenderResultService>().AddScoped<AnalyticsService>();
         services.AddScoped<IStepHandler, ResearchStep>().AddScoped<IStepHandler, FactCheckStep>().AddScoped<IStepHandler, EditorialPlanStep>()
             .AddScoped<IStepHandler, DialogueStep>().AddScoped<IStepHandler, ScriptStep>().AddScoped<IStepHandler, ScriptFactCheckStep>()
             .AddScoped<IStepHandler, ScriptApprovalStep>().AddScoped<IStepHandler, StoryboardStep>().AddScoped<IStepHandler, ProductionStep>()

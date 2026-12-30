@@ -1,8 +1,8 @@
 @page "/episodios"
-<PageTitle>Episódios</PageTitle>
-<h1>Episódios</h1>
+<PageTitle>Todos os vídeos</PageTitle>
+<h1>Todos os vídeos</h1>
 <form class="filters" method="get"><label>Canal<select name="canal"><option value="">Todos</option>@foreach (var c in channels) { <option value="@c.Id" selected="@(c.Id == Channel)">@c.Name</option> }</select></label><button class="quiet">Filtrar</button></form>
-@if (items.Count == 0) { <p class="empty">Ainda não há episódios. Escolhe um tema em <a href="/tendencias">Tendências</a>.</p> }
+@if (items.Count == 0) { <p class="empty">Ainda não há episódios. Faz o primeiro em <a href="/">Criar vídeo</a>.</p> }
 else
 {
     <div class="scroll"><table><thead><tr><th>Episódio</th><th>Canal</th><th>Etapa atual</th><th>Estado</th><th>Emissão</th></tr></thead>

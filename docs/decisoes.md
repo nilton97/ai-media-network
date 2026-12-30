@@ -20,6 +20,8 @@
 
 **Personagens em camadas em vez de vídeo gerado.** Dá sempre a mesma personagem, sem custo por minuto e sem GPU. A geração por IA fica para cenas de apoio.
 
+**Um clique e uma aprovação.** O botão Criar vídeo dispensa a aprovação do guião, para o uso diário ser simples. A revisão factual mantém-se, os números sem fonte aparecem no ecrã de aprovação e nada é publicado sem uma pessoa ver o vídeo. Perde-se a perspetiva obrigatória do autor, que passou a opcional e que ajuda na monetização.
+
 **Migrações em SQL.** São legíveis e correm sob um bloqueio, para a Web e os Workers poderem arrancar juntos.
 
 **Vozes Kokoro.** A licença Apache 2.0 permite uso comercial e correm em CPU. As vozes portuguesas disponíveis são brasileiras.

@@ -4,6 +4,8 @@ Todas as chaves ficam no `.env`, que o git ignora. Depois de o alterares, corre 
 
 ## Modelos de texto
 
+Com o Gemini basta pôr a `GEMINI_API_KEY`: no arranque, os agentes que ainda estejam no modelo simulado passam para o `gemini-3.8-flash`. Os preços ficam registados em Modelos de IA e convém confirmá-los. Para os outros fornecedores:
+
 Basta uma chave: `OPENAI_API_KEY`, `XAI_API_KEY`, `ANTHROPIC_API_KEY` ou `GEMINI_API_KEY`.
 
 1. Em **Modelos de IA**, adiciona o modelo com o nome exato que o fornecedor usa e o preço por milhão de tokens. Os custos e os orçamentos são calculados com esse preço.

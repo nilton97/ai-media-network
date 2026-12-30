@@ -18,7 +18,7 @@ public static class DependencyInjection
         services.AddSingleton(_ => new NpgsqlDataSourceBuilder(connection).Build());
         services.AddDbContext<AppDb>((sp, o) => o.UseNpgsql(sp.GetRequiredService<NpgsqlDataSource>()));
         services.AddScoped<IAppDb>(sp => sp.GetRequiredService<AppDb>());
-        services.AddSingleton<Migrator>().AddScoped<Seeder>();
+        services.AddSingleton<Migrator>().AddScoped<Seeder>().AddScoped<AutoSetup>();
         services.AddSingleton<RabbitConnection>();
         services.AddSingleton<IObjectStorage, FileStorage>();
         services.AddSingleton<ISecretProtector, AesSecretProtector>();

@@ -55,7 +55,10 @@ builder.Services.AddRateLimiter(o =>
 
 var app = builder.Build();
 await app.Services.GetRequiredService<Migrator>().RunAsync();
-await using (var scope = app.Services.CreateAsyncScope()) await scope.ServiceProvider.GetRequiredService<Seeder>().RunAsync();
+await using (var scope = app.Services.CreateAsyncScope()) {
+    await scope.ServiceProvider.GetRequiredService<Seeder>().RunAsync();
+    await scope.ServiceProvider.GetRequiredService<AutoSetup>().RunAsync();
+}
 
 if (app.Configuration.GetValue("Proxy:Trusted", false))
 {

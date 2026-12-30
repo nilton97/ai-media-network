@@ -91,6 +91,9 @@ public interface ISecretProtector
 /// <summary>Falha temporária: rede, limite de pedidos, serviço em baixo. A etapa volta a tentar.</summary>
 public class TransientException(string message, Exception? inner = null) : Exception(message, inner);
 
+/// <summary>O fornecedor pediu para abrandar. Vale a pena esperar um pouco e repetir o mesmo pedido.</summary>
+public class RateLimitException(string message) : TransientException(message);
+
 /// <summary>O orçamento não chega. A etapa para e pede decisão.</summary>
 public class BudgetExceededException(string message) : DomainException(message);
 

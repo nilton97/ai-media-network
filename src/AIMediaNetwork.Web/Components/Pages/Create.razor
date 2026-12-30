@@ -1,0 +1,52 @@
+@page "/"
+<PageTitle>Criar vídeo</PageTitle>
+<h1>Criar vídeo</h1>
+<p class="lead">Escolhe o canal. O sistema encontra a notícia do momento, escreve o guião e faz o vídeo. Tu só vês e aprovas.</p>
+@if (simulated) { <p class="note">Ainda não há chave de IA. Os vídeos saem com um guião de teste e não podem ser publicados.</p> }
+<AuthorizeView Policy="Editar">
+    <form method="post" action="/acoes/videos" class="create"><AntiforgeryToken />
+        <label>Canal<select name="channelId" required>@foreach (var c in channels) { <option value="@c.Id" selected="@(c.Id == preferred)">@c.Niche!.Name (@c.Name)</option> }</select></label>
+        <details><summary>Dar a minha opinião <span>opcional</span></summary>
+            <label>O que pensas sobre este assunto?<textarea name="note" rows="3" maxlength="1000"></textarea><small>Entra no guião. Uma opinião tua ajuda o canal a não parecer feito só por IA, e o YouTube tem isso em conta para monetizar.</small></label></details>
+        <button class="big" data-busy="A procurar a tendência…">Criar vídeo</button>
+    </form>
+</AuthorizeView>
+
+<section id="videos" data-refresh="@(items.Any(i => i.State.Working) ? 10 : 0)">
+    <h2>Os teus vídeos</h2>
+    @if (items.Count == 0) { <p class="empty">Ainda não há vídeos. O primeiro demora alguns minutos.</p> }
+    else
+    {
+        <ul class="videos">@foreach (var (e, state, thumbnail) in items)
+        {
+            <li><a href="/episodios/@e.Id">
+                @if (thumbnail is { } t) { <img src="/media/@t" alt="" loading="lazy" /> } else { <span class="blank" aria-hidden="true"></span> }
+                <span class="about"><b>@e.Title</b><small>@e.Channel!.Name · @Names.When(e.CreatedAt)</small>
+                <span class="state @state.Tone">@state.Text</span>
+                @if (state.Working) { <progress max="100" value="@state.Percent" aria-label="Progresso"></progress> }</span></a></li>
+        }</ul>
+        <p><a href="/episodios">Ver todos</a></p>
+    }
+</section>
+@code {
+    private List<Channel> channels = [];
+    private Guid? preferred;
+    private bool simulated;
+    private List<(Episode Episode, Progress State, Guid? Thumbnail)> items = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        channels = (await Db.Channels.AsNoTracking().Include(c => c.Niche).ToListAsync()).Where(c => c.Niche!.FeedUrls.Count > 0)
+            .OrderByDescending(c => c.IsActive).ThenBy(c => c.Niche!.LaunchWave).ThenBy(c => c.Niche!.Name).ToList();
+        // O canal já ligado ao YouTube é o que a pessoa quer usar primeiro.
+        preferred = await Db.PlatformAccounts.OrderBy(a => a.CreatedAt).Select(a => (Guid?)a.ChannelId).FirstOrDefaultAsync();
+        simulated = await Db.Agents.AnyAsync(a => a.IsEnabled && a.AiModel!.Provider == AiProviderKind.Simulated);
+        var episodes = await Db.Episodes.AsNoTracking().Include(e => e.Channel).Where(e => e.Status != EpisodeStatus.Cancelled).OrderByDescending(e => e.CreatedAt).Take(12).ToListAsync();
+        var ids = episodes.Select(e => e.Id).ToList();
+        var steps = (await Db.Steps.AsNoTracking().Include(s => s.Workflow).Where(s => ids.Contains(s.Workflow!.EpisodeId)).ToListAsync())
+            .GroupBy(s => s.Workflow!.EpisodeId).ToDictionary(g => g.Key, g => g.OrderBy(s => s.CreatedAt).ThenBy(s => s.Id).Last());
+        var images = (await Db.Assets.AsNoTracking().Where(a => ids.Contains(a.EpisodeId) && a.Kind == "thumbnail").ToListAsync())
+            .GroupBy(a => a.EpisodeId).ToDictionary(g => g.Key, g => g.MaxBy(a => a.CreatedAt)!.Id);
+        items = episodes.Select(e => (e, Progress.Of(e, steps.GetValueOrDefault(e.Id)), images.TryGetValue(e.Id, out var id) ? id : (Guid?)null)).ToList();
+    }
+}

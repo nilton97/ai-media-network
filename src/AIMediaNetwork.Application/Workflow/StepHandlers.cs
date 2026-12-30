@@ -180,7 +180,7 @@ public class DialogueStep(IAppDb db, AgentRunner agents) : IStepHandler
                         turns.Add(new(character.Name, round, turn.Text.Trim(), turn.Claims ?? []));
                         break;
                     }
-                    if (attempt == 2) throw new DomainException($"A fala de {character.Name} na ronda {round} foi recusada: {problem}");
+                    if (attempt == 3) throw new DomainException($"A fala de {character.Name} na ronda {round} foi recusada: {problem}");
                     note = "A fala anterior foi recusada: " + problem;
                 }
             }
@@ -287,10 +287,19 @@ public partial class ScriptFactCheckStep(IAppDb db, AgentRunner agents) : IStepH
     private static partial Regex Numbers();
 }
 
-public class ScriptApprovalStep : IStepHandler
+/// <summary>Num episódio automático o guião segue sozinho, porque já passou pela revisão factual e o vídeo ainda vai ser aprovado.</summary>
+public class ScriptApprovalStep(IAppDb db) : IStepHandler
 {
     public StepType Type => StepType.ScriptApproval;
-    public Task<StepOutcome> RunAsync(StepExecution step, Episode episode, CancellationToken ct) => Task.FromResult<StepOutcome>(new StepOutcome.NeedsApproval(ApprovalKind.Script));
+
+    public async Task<StepOutcome> RunAsync(StepExecution step, Episode episode, CancellationToken ct)
+    {
+        if (!episode.IsAutomatic) return new StepOutcome.NeedsApproval(ApprovalKind.Script);
+        var latest = await db.Scripts.Where(s => s.EpisodeId == episode.Id).MaxAsync(s => s.Number, ct);
+        await db.Scripts.Where(s => s.EpisodeId == episode.Id && s.IsApproved && s.Number != latest).ExecuteUpdateAsync(u => u.SetProperty(s => s.IsApproved, false), ct);
+        await db.Scripts.Where(s => s.EpisodeId == episode.Id && s.Number == latest).ExecuteUpdateAsync(u => u.SetProperty(s => s.IsApproved, true), ct);
+        return new StepOutcome.Done(new { Automatic = true, Script = latest });
+    }
 }
 
 public class VideoApprovalStep : IStepHandler
@@ -412,6 +421,9 @@ public class PublishStep(IAppDb db, IVideoPublisher publisher, IObjectStorage st
         // Quem falhou a hora perde o espaço. Nunca é publicado no passado, porque o YouTube publicaria de imediato.
         if (publishAt is not null && publishAt < clock.GetUtcNow() + MinimumLead)
             publishAt = await scheduling.NextFreeSlotAsync(episode, clock.GetUtcNow() + MinimumLead, ct);
+
+        // Sem hora marcada, o vídeo ficaria privado para sempre. Um automático sai pouco depois de ser aprovado.
+        if (publishAt is null && episode.IsAutomatic && options.IsLive) publishAt = clock.GetUtcNow() + MinimumLead + TimeSpan.FromMinutes(5);
 
         var job = await db.PublishingJobs.FirstOrDefaultAsync(j => j.EpisodeId == episode.Id && j.Format == "longo", ct);
         if (job is null) db.PublishingJobs.Add(job = new PublishingJob { EpisodeId = episode.Id });

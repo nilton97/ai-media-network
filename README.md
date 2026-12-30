@@ -30,15 +30,18 @@ docker compose up -d --build
 
 Este script procura portas livres e diz-te o endereço a abrir.
 
-## O primeiro episódio
+## Fazer um vídeo
 
-1. Em **Nichos**, põe os feeds RSS das fontes em que confias. Também podes criar um tema à mão em **Tendências**, com as ligações das fontes.
-2. Escolhe um tema e cria o episódio.
-3. Quando o guião estiver pronto, aparece em **Aprovações**. Lê, corrige e escreve a tua perspetiva: são pedidos pelo menos 80 caracteres teus.
-4. O vídeo é produzido e volta a **Aprovações**.
-5. Depois de aprovado, segue para a grelha.
+1. Em **Criar vídeo**, escolhe o canal e carrega no botão. Podes juntar a tua opinião, se quiseres que entre no guião.
+2. O sistema procura as notícias do nicho, escolhe a melhor que consiga ler, confirma os factos, escreve o guião e faz o vídeo.
+3. Quando aparecer **Pronto para veres**, vê o vídeo e aprova-o, ou pede uma mudança.
+4. Depois de aprovado, a página dá-te o vídeo, a miniatura, as legendas, o título e a descrição para pôres no YouTube. Com a publicação automática ligada, esse passo desaparece.
 
-Sem chaves de IA, os agentes usam um **modelo simulado**. Serve para experimentar o percurso, fica assinalado no dashboard e os episódios que passam por ele nunca podem ser publicados. Para produzir a sério, segue a [configuração](docs/configuracao.md).
+Doze nichos já trazem fontes. Os outros sete (desporto, dinheiro e celebridades) precisam que as escolhas em Avançado, Nichos.
+
+Com `GEMINI_API_KEY` no `.env`, os agentes passam a usar o Gemini no arranque. Para outros fornecedores, vê a [configuração](docs/configuracao.md). Sem chave, é usado um **modelo simulado**: serve para experimentar e os vídeos dele nunca podem ser publicados.
+
+O caminho com aprovação também do guião continua em Avançado, Tendências.
 
 ## Estado
 
