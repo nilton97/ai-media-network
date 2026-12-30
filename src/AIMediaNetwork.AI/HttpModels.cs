@@ -31,10 +31,12 @@ public abstract class HttpTextModel(HttpClient http, IConfiguration configuratio
                 {
                     // Um limite diário não passa com alguns segundos de espera.
                     if (body.Contains("PerDay", StringComparison.OrdinalIgnoreCase))
-                        throw new DomainException($"O limite diário do {Provider} acabou. Repete a etapa amanhã ou ativa a faturação na conta do fornecedor.");
+                        throw new ModelUnavailableException($"O limite diário do modelo {request.Model} acabou. Repete a etapa amanhã ou ativa a faturação na conta do fornecedor.");
                     throw new RateLimitException(text);
                 }
                 if (response.StatusCode is HttpStatusCode.RequestTimeout || (int)response.StatusCode >= 500) throw new TransientException(text);
+                if (response.StatusCode == HttpStatusCode.NotFound) throw new ModelUnavailableException($"O modelo {request.Model} não está disponível nesta conta. {text}");
+                if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) throw new DomainException($"A chave do {Provider} foi recusada. Confirma-a no ficheiro .env. {text}");
                 throw new DomainException(text);
             }
             using var json = JsonDocument.Parse(body);
@@ -116,7 +118,17 @@ public class GeminiModel(HttpClient http, IConfiguration configuration) : HttpTe
     protected override ModelReply Read(JsonElement root)
     {
         if (!root.TryGetProperty("candidates", out var candidates) || candidates.GetArrayLength() == 0 || !candidates[0].TryGetProperty("content", out var content) || !content.TryGetProperty("parts", out var parts))
-            throw new DomainException("O Gemini não devolveu texto. O pedido pode ter sido bloqueado pelos filtros.");
+        {
+            // Sem texto há três casos bem diferentes: bloqueio, limite de tokens gasto a raciocinar, ou resposta vazia.
+            var reason = root.TryGetProperty("promptFeedback", out var f) && f.TryGetProperty("blockReason", out var b) ? b.GetString()
+                : candidates.ValueKind == JsonValueKind.Array && candidates.GetArrayLength() > 0 && candidates[0].TryGetProperty("finishReason", out var why) ? why.GetString() : null;
+            throw reason switch
+            {
+                null or "STOP" => new TransientException("O Gemini devolveu uma resposta vazia."),
+                "MAX_TOKENS" => new DomainException("O Gemini gastou o limite de tokens antes de escrever a resposta. Aumenta o limite desse agente em Avançado, Agentes."),
+                _ => new DomainException($"O Gemini recusou o pedido ({reason}). Experimenta outro tema.")
+            };
+        }
         var usage = root.GetProperty("usageMetadata");
         var output = (usage.TryGetProperty("candidatesTokenCount", out var c) ? c.GetInt32() : 0) + (usage.TryGetProperty("thoughtsTokenCount", out var t) ? t.GetInt32() : 0);
         return new(string.Concat(parts.EnumerateArray().Select(p => p.TryGetProperty("text", out var x) ? x.GetString() : "")), usage.GetProperty("promptTokenCount").GetInt32(), output);

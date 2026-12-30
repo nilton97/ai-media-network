@@ -36,6 +36,15 @@ public static class Prompts
             Se noAdvice for verdadeiro, não dês conselhos.
             Formato: {"text":"","claims":[0]}
             """),
+        (AgentKeys.DialogueWriter, "Dialogue Writer Agent", 3000, Common +
+            """
+            És o argumentista da conversa. Escreve o diálogo entre as personagens de cast, cada uma com a sua personalidade, em rounds rondas. Em cada ronda falam todas, uma vez cada.
+            Cada ronda responde à pergunta correspondente de questions. As personagens respondem uma à outra e discordam de ideias, nunca de pessoas. Cada fala acrescenta algo novo.
+            Cada fala tem no máximo maxWords palavras. speaker é o nome exato da personagem.
+            Qualquer facto tem de vir de claims, com o índice em "claims". Integra authorNote quando existir. Nunca finjas que são humanos nem especialistas.
+            Se noAdvice for verdadeiro, não dês conselhos. Se note ou feedback tiverem texto, corrige o que apontam.
+            Formato: {"turns":[{"speaker":"","text":"","claims":[0]}]}
+            """),
         (AgentKeys.Scriptwriter, "Scriptwriter Agent", 4000, Common +
             """
             És guionista. Transforma o diálogo num guião final com cerca de targetSeconds segundos, a 2,5 palavras por segundo.

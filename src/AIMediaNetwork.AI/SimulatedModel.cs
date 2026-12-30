@@ -25,6 +25,7 @@ public class SimulatedModel : ITextModel
             AgentKeys.FactChecker => new FactCheckOutput(d.GetProperty("claims").EnumerateArray().Select(c => new FactVerdict(c.GetProperty("index").GetInt32(), "Supported", "Excerto igual à afirmação (simulado).")).ToList()),
             AgentKeys.Editorial => Editorial(d),
             AgentKeys.Character => Turn(d),
+            AgentKeys.DialogueWriter => Conversation(d),
             AgentKeys.Scriptwriter => Script(d),
             AgentKeys.ScriptReviewer => new ScriptReviewOutput([]),
             _ => throw new DomainException($"O modelo simulado não conhece o agente '{request.AgentKey}'.")
@@ -54,8 +55,22 @@ public class SimulatedModel : ITextModel
     private static TurnOutput Turn(JsonElement d)
     {
         var claims = d.GetProperty("claims").EnumerateArray().Select(c => c.GetProperty("text").GetString()!).ToList();
-        var done = d.GetProperty("lastTurns").GetArrayLength();
-        var round = d.GetProperty("round").GetInt32();
+        return Say(claims, d.GetProperty("lastTurns").GetArrayLength(), d.GetProperty("round").GetInt32());
+    }
+
+    private static DialogueWriterOutput Conversation(JsonElement d)
+    {
+        var claims = d.GetProperty("claims").EnumerateArray().Select(c => c.GetProperty("text").GetString()!).ToList();
+        var cast = d.GetProperty("cast").EnumerateArray().Select(c => c.GetProperty("name").GetString()!).ToList();
+        return new(Enumerable.Range(0, d.GetProperty("rounds").GetInt32() * cast.Count).Select(i =>
+        {
+            var turn = Say(claims, Math.Min(i, 6), i / cast.Count + 1);
+            return new SpokenTurn(cast[i % cast.Count], turn.Text, turn.Claims);
+        }).ToList());
+    }
+
+    private static TurnOutput Say(List<string> claims, int done, int round)
+    {
         var index = Math.Min(claims.Count - 1, done == 0 ? 0 : (round - 1) * 2 + done % 2);
         var words = claims[index].Split(' ').Take(40);
         return new($"{string.Join(' ', words).TrimEnd('.')}. {Closers[(round * 2 + done) % Closers.Length]}", [index]);

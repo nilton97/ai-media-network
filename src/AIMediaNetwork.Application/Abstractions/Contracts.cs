@@ -94,6 +94,9 @@ public class TransientException(string message, Exception? inner = null) : Excep
 /// <summary>O fornecedor pediu para abrandar. Vale a pena esperar um pouco e repetir o mesmo pedido.</summary>
 public class RateLimitException(string message) : TransientException(message);
 
+/// <summary>Este modelo não vai responder tão cedo: acabou a quota do dia, ou não existe para esta conta.</summary>
+public class ModelUnavailableException(string message) : DomainException(message);
+
 /// <summary>O orçamento não chega. A etapa para e pede decisão.</summary>
 public class BudgetExceededException(string message) : DomainException(message);
 

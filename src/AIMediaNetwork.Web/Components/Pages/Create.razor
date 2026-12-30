@@ -23,6 +23,7 @@
                 @if (thumbnail is { } t) { <img src="/media/@t" alt="" loading="lazy" /> } else { <span class="blank" aria-hidden="true"></span> }
                 <span class="about"><b>@e.Title</b><small>@e.Channel!.Name · @Names.When(e.CreatedAt)</small>
                 <span class="state @state.Tone">@state.Text</span>
+                @if (state.Tone == "bad" && errors.TryGetValue(e.Id, out var why)) { <small class="why">@why</small> }
                 @if (state.Working) { <progress max="100" value="@state.Percent" aria-label="Progresso"></progress> }</span></a></li>
         }</ul>
         <p><a href="/episodios">Ver todos</a></p>
@@ -32,6 +33,7 @@
     private List<Channel> channels = [];
     private Guid? preferred;
     private bool simulated;
+    private Dictionary<Guid, string> errors = [];
     private List<(Episode Episode, Progress State, Guid? Thumbnail)> items = [];
 
     protected override async Task OnInitializedAsync()
@@ -45,6 +47,7 @@
         var ids = episodes.Select(e => e.Id).ToList();
         var steps = (await Db.Steps.AsNoTracking().Include(s => s.Workflow).Where(s => ids.Contains(s.Workflow!.EpisodeId)).ToListAsync())
             .GroupBy(s => s.Workflow!.EpisodeId).ToDictionary(g => g.Key, g => g.OrderBy(s => s.CreatedAt).ThenBy(s => s.Id).Last());
+        errors = steps.Where(s => s.Value.Status == StepStatus.Failed).ToDictionary(s => s.Key, s => s.Value.Error.Length > 220 ? s.Value.Error[..220] + "…" : s.Value.Error);
         var images = (await Db.Assets.AsNoTracking().Where(a => ids.Contains(a.EpisodeId) && a.Kind == "thumbnail").ToListAsync())
             .GroupBy(a => a.EpisodeId).ToDictionary(g => g.Key, g => g.MaxBy(a => a.CreatedAt)!.Id);
         items = episodes.Select(e => (e, Progress.Of(e, steps.GetValueOrDefault(e.Id)), images.TryGetValue(e.Id, out var id) ? id : (Guid?)null)).ToList();

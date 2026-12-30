@@ -19,7 +19,7 @@ public abstract record StepOutcome
 public interface IStepHandler
 {
     StepType Type { get; }
-    TimeSpan Lease => TimeSpan.FromMinutes(15);
+    TimeSpan Lease => TimeSpan.FromMinutes(40);
     Task<StepOutcome> RunAsync(StepExecution step, Episode episode, CancellationToken ct);
 }
 
@@ -48,13 +48,15 @@ public class ResearchStep(IAppDb db, AgentRunner agents, IPageReader pages) : IS
             throw new TransientException("Nenhuma das fontes respondeu. " + string.Join(" | ", failures));
 
         var result = await agents.RunAsync<ResearchOutput>(AgentKeys.Research, episode, new { topic.Title, topic.Summary, Documents = documents }, ct: ct);
-        var allowed = topic.Sources.Select(s => s.Url).ToHashSet();
+        // O modelo pode tirar a barra final ou mudar maiúsculas; o endereço guardado é sempre o da fonte.
+        static string Key(string url) => url.Trim().TrimEnd('/').ToLowerInvariant();
+        var allowed = topic.Sources.GroupBy(s => Key(s.Url)).ToDictionary(g => g.Key, g => g.First().Url);
         await db.Claims.Where(c => c.EpisodeId == episode.Id).ExecuteDeleteAsync(ct);
         var count = 0;
         foreach (var claim in result.Claims.Take(20))
         {
             // Um URL que não veio das fontes recolhidas é inventado e não conta como prova.
-            var evidence = claim.Evidence.Where(e => allowed.Contains(e.Url)).Select(e => new Evidence(e.Url, e.Excerpt)).ToList();
+            var evidence = (claim.Evidence ?? []).Where(e => e?.Url is not null && allowed.ContainsKey(Key(e.Url))).Select(e => new Evidence(allowed[Key(e.Url)], e.Excerpt ?? "")).ToList();
             db.Claims.Add(new Claim { EpisodeId = episode.Id, Text = claim.Text, IsAboutPerson = claim.IsAboutPerson, Evidence = evidence });
             count++;
         }
@@ -97,7 +99,7 @@ public class FactCheckStep(IAppDb db, AgentRunner agents) : IStepHandler
             var domains = claim.Evidence.Select(e => Uri.TryCreate(e.Url, UriKind.Absolute, out var u) ? Site(u.Host) : "").Where(d => d != "").Distinct().Count();
             if (domains < 2) return (ClaimVerdict.Insufficient, "Afirmação sobre uma pessoa com menos de duas fontes independentes.");
         }
-        return (value, verdict.Reason);
+        return (value, verdict.Reason ?? "");
     }
 
     private static string Site(string host)
@@ -142,7 +144,7 @@ public class DialogueStep(IAppDb db, AgentRunner agents) : IStepHandler
     public const double RepetitionLimit = 0.6;
 
     public StepType Type => StepType.Dialogue;
-    public TimeSpan Lease => TimeSpan.FromMinutes(30);
+    public TimeSpan Lease => TimeSpan.FromMinutes(60);
 
     public async Task<StepOutcome> RunAsync(StepExecution step, Episode episode, CancellationToken ct)
     {
@@ -158,6 +160,9 @@ public class DialogueStep(IAppDb db, AgentRunner agents) : IStepHandler
 
         var turns = new List<DialogueTurn>();
         var rounds = Math.Clamp(program.Rounds, 1, MaxRounds);
+        // Num vídeo de um clique, sem modelos próprios por personagem, a conversa vem num só pedido. Poupa quota e tempo.
+        if (episode.IsAutomatic && cast.All(c => c.AiModelId is null))
+            return new StepOutcome.Done(new DialogueOutput(await WriteAtOnceAsync()));
         for (var round = 1; round <= rounds; round++)
         {
             foreach (var character in cast)
@@ -186,6 +191,33 @@ public class DialogueStep(IAppDb db, AgentRunner agents) : IStepHandler
             }
         }
         return new StepOutcome.Done(new DialogueOutput(turns));
+
+        async Task<List<DialogueTurn>> WriteAtOnceAsync()
+        {
+            var note = "";
+            for (var attempt = 1; ; attempt++)
+            {
+                var written = await agents.RunAsync<DialogueWriterOutput>(AgentKeys.DialogueWriter, episode, new
+                {
+                    Cast = cast.Select(c => new { c.Name, c.Role, c.Personality }), Format = format.ToString(), Rounds = rounds, episode.Angle, plan.Questions,
+                    Claims = claims.Select((c, i) => new { Index = i, c.Text }), NoAdvice = niche.IsSensitive, MaxWords = MaxWordsPerTurn, episode.AuthorNote, Note = note, step.Feedback
+                }, ct: ct);
+                var good = new List<DialogueTurn>();
+                var problems = new List<string>();
+                foreach (var spoken in written.Turns.Take(rounds * cast.Count + 2))
+                {
+                    var who = cast.FirstOrDefault(c => string.Equals(c.Name, spoken.Speaker.Trim(), StringComparison.OrdinalIgnoreCase));
+                    var turn = new TurnOutput(spoken.Text, spoken.Claims?.Where(c => c >= 0 && c < claims.Count).ToList());
+                    var problem = who is null ? $"'{spoken.Speaker}' não participa neste programa." : Validate(turn, good, claims.Count);
+                    if (problem is null) good.Add(new(who!.Name, good.Count / cast.Count + 1, turn.Text.Trim(), turn.Claims ?? []));
+                    else problems.Add(problem);
+                }
+                // Uma fala má sai; a conversa só volta para trás se ficar curta demais.
+                if (good.Count >= Math.Min(4, rounds * cast.Count) && good.Select(t => t.Speaker).Distinct().Count() >= 2) return good;
+                if (attempt == 2) throw new DomainException("A conversa ficou curta demais: " + string.Join(" ", problems.Distinct()));
+                note = "A versão anterior foi recusada: " + string.Join(" ", problems.Distinct());
+            }
+        }
     }
 
     public static DebateFormat AllowedFormat(DebateFormat wanted, bool forKids) => forKids ? DebateFormat.Educational : wanted;
@@ -239,16 +271,18 @@ public class ScriptStep(IAppDb db, AgentRunner agents) : IStepHandler
         var lines = new List<ScriptLine>();
         foreach (var line in output.Lines)
         {
-            if (!cast.Contains(line.Speaker)) throw new DomainException($"O guião usa '{line.Speaker}', que não participa neste programa.");
+            var speaker = cast.FirstOrDefault(c => string.Equals(c, line.Speaker.Trim(), StringComparison.OrdinalIgnoreCase));
+            if (speaker is null) throw new DomainException($"O guião usa '{line.Speaker}', que não participa neste programa.");
             var ids = (line.Claims ?? []).Where(i => i >= 0 && i < claims.Count).Select(i => claims[i].Id).ToList();
             var kind = Enum.TryParse<VisualKind>(line.Visual?.Kind, true, out var k) ? k : VisualKind.Studio;
-            lines.Add(new(line.Speaker, line.Text.Trim(), ids, new Visual(kind, line.Visual?.Heading ?? "", line.Visual?.Items ?? [], line.Visual?.Prompt ?? "")));
+            lines.Add(new(speaker, line.Text.Trim(), ids, new Visual(kind, line.Visual?.Heading ?? "", line.Visual?.Items ?? [], line.Visual?.Prompt ?? "")));
         }
         return new ScriptVersion
         {
-            EpisodeId = episodeId, Number = number, Title = output.Title.Length > 100 ? output.Title[..100] : output.Title, Description = output.Description,
-            Tags = output.Tags.Take(15).ToList(), Lines = lines,
-            Translations = (output.Translations ?? []).ToDictionary(t => t.Key, t => new LocalizedText(t.Value.Title.Length > 100 ? t.Value.Title[..100] : t.Value.Title, t.Value.Description))
+            EpisodeId = episodeId, Number = number, Title = output.Title.Length > 100 ? output.Title[..100] : output.Title, Description = output.Description ?? "",
+            Tags = (output.Tags ?? []).Take(15).ToList(), Lines = lines,
+            Translations = (output.Translations ?? []).Where(t => !string.IsNullOrWhiteSpace(t.Value?.Title))
+                .ToDictionary(t => t.Key, t => new LocalizedText(t.Value.Title!.Length > 100 ? t.Value.Title[..100] : t.Value.Title, t.Value.Description ?? ""))
         };
     }
 }

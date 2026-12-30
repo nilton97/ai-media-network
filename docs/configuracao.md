@@ -4,7 +4,11 @@ Todas as chaves ficam no `.env`, que o git ignora. Depois de o alterares, corre 
 
 ## Modelos de texto
 
-Com o Gemini basta pôr a `GEMINI_API_KEY`: no arranque, os agentes que ainda estejam no modelo simulado passam para o `gemini-3.8-flash`. Os preços ficam registados em Modelos de IA e convém confirmá-los. Para os outros fornecedores:
+Com o Gemini basta pôr a `GEMINI_API_KEY`: no arranque, os agentes que ainda estejam no modelo simulado passam para o `gemini-3.8-flash`. Se esse modelo estiver sobrecarregado ou esgotar o dia, responde o `gemini-3.5-flash-lite`, que fica de reserva. Os preços ficam registados em Modelos de IA e convém confirmá-los.
+
+No nível gratuito, o limite do modelo principal ronda os 20 pedidos por dia e cada vídeo faz pelo menos 6. Para vários vídeos por dia, ativa a faturação na Google com um limite de gasto.
+
+ Para os outros fornecedores:
 
 Basta uma chave: `OPENAI_API_KEY`, `XAI_API_KEY`, `ANTHROPIC_API_KEY` ou `GEMINI_API_KEY`.
 

@@ -538,7 +538,7 @@ public class PipelineTests
         await world.Use<AppDb>(async db =>
         {
             Assert.False(await db.Agents.AnyAsync(a => a.AiModel!.Provider == AiProviderKind.Simulated));
-            Assert.True(await db.Agents.AllAsync(a => a.MaxOutputTokens >= 8000));
+            Assert.True(await db.Agents.AllAsync(a => a.MaxOutputTokens >= 16000 && a.TimeoutSeconds >= 240));
             Assert.Equal(12, (await db.Niches.ToListAsync()).Count(n => n.FeedUrls.Count > 0));
             var niche = await db.Niches.FirstAsync(n => n.Name == "Robótica");
             niche.FeedUrls = [];
@@ -548,7 +548,7 @@ public class PipelineTests
         await world.Use<AppDb>(async db =>
         {
             Assert.Empty((await db.Niches.FirstAsync(n => n.Name == "Robótica")).FeedUrls);
-            Assert.Equal(1, await db.AiModels.CountAsync(m => m.Provider == AiProviderKind.Gemini));
+            Assert.Equal(2, await db.AiModels.CountAsync(m => m.Provider == AiProviderKind.Gemini));
         });
     }
 
@@ -586,4 +586,81 @@ public class PipelineTests
     [InlineData("BYD brings free driving tech to 3 million cars", false)]
     [InlineData("Rare 140,000-year-old bone reveals new secrets", false)]
     public void Listas_e_convites_nao_dao_video(string title, bool weak) => Assert.Equal(weak, QuickVideoService.IsWeak(title));
+
+    /// <summary>Responde como o Gemini, mas falha nos modelos que o teste escolher.</summary>
+    private class Flaky(Func<string, Exception?> fail) : ITextModel
+    {
+        private readonly SimulatedModel inner = new();
+        public List<string> Asked { get; } = [];
+        public AiProviderKind Provider => AiProviderKind.Gemini;
+        public bool IsConfigured => true;
+        public Task<ModelReply> CompleteAsync(ModelRequest request, CancellationToken ct)
+        {
+            Asked.Add(request.Model);
+            return fail(request.Model) is { } error ? throw error : inner.CompleteAsync(request, ct);
+        }
+    }
+
+    [Theory]
+    [InlineData("sobrecarregado")]
+    [InlineData("quota")]
+    public async Task Quando_o_modelo_principal_falha_o_de_reserva_responde_e_o_seguinte_nem_insiste(string kind)
+    {
+        await using var world = await World.CreateAsync();
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["AI:Gemini:ApiKey"] = "chave" }).Build();
+        await world.Use<AppDb>(db => new AutoSetup(db, configuration, NullLogger<AutoSetup>.Instance).RunAsync());
+        var episode = await world.NewEpisodeAsync();
+        var model = new Flaky(name => name != AutoSetup.GeminiModel ? null : kind == "quota" ? new ModelUnavailableException("acabou") : new TransientException("503"));
+        var data = new { Title = "Robôs", Summary = "", Documents = new[] { new { Url = "https://a.org", Title = "a", Text = await world.Pages.ReadTextAsync("x", default) } } };
+        await world.Use<AppDb>(async db =>
+        {
+            var runner = new AgentRunner(db, [model], new CostService(db, world.Time));
+            await runner.RunAsync<ResearchOutput>(AgentKeys.Research, episode, data);
+            await runner.RunAsync<ResearchOutput>(AgentKeys.Research, episode, data);
+        });
+        Assert.Equal(new List<string> { AutoSetup.GeminiModel, AutoSetup.GeminiReserve, AutoSetup.GeminiReserve }, model.Asked);
+        await world.Use<AppDb>(async db => Assert.False((await db.Episodes.FirstAsync(e => e.Id == episode.Id)).UsedSimulation));
+    }
+
+    [Fact]
+    public async Task Um_video_de_um_clique_faz_poucos_pedidos_ao_modelo()
+    {
+        await using var world = await WithNewsAsync();
+        var episode = await QuickAsync(world);
+        await world.RunAsync(episode.Id);
+        await world.Use<AppDb>(async db => Assert.Equal(6, await db.AgentExecutions.CountAsync(a => a.EpisodeId == episode.Id)));
+    }
+
+    [Fact]
+    public void Um_campo_em_falta_volta_para_tras_com_o_motivo()
+    {
+        Assert.Null(AgentRunner.Parse<ResearchOutput>("{}").Value);
+        Assert.Null(AgentRunner.Parse<ScriptOutput>("{\"title\":\"x\",\"lines\":[{\"speaker\":\"Nova\"}]}").Value);
+        Assert.NotNull(AgentRunner.Parse<ResearchOutput>("{\"claims\":[{\"text\":\"a\"}]}").Value);
+        Assert.NotNull(AgentRunner.Parse<FactCheckOutput>("{\"verdicts\":[{\"index\":\"0\",\"verdict\":\"Supported\"}]}").Value);
+    }
+
+    private class Canned(int status, string body) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
+            Task.FromResult(new HttpResponseMessage((System.Net.HttpStatusCode)status) { Content = new StringContent(body) });
+    }
+
+    private static Task<ModelReply> AskGemini(int status, string body) =>
+        new GeminiModel(new HttpClient(new Canned(status, body)), new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["AI:Gemini:ApiKey"] = "chave" }).Build())
+            .CompleteAsync(new("gemini-3.8-flash", "sistema", "pedido", 100, "research"), default);
+
+    [Fact]
+    public async Task Le_as_respostas_e_os_erros_do_gemini()
+    {
+        var reply = await AskGemini(200, """{"candidates":[{"content":{"parts":[{"text":"{\"a\":"},{"text":"1}"}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":10,"candidatesTokenCount":5,"thoughtsTokenCount":20}}""");
+        Assert.Equal(("{\"a\":1}", 10, 25), (reply.Text, reply.InputTokens, reply.OutputTokens));
+        await Assert.ThrowsAsync<TransientException>(() => AskGemini(503, """{"error":{"code":503,"message":"This model is currently experiencing high demand.","status":"UNAVAILABLE"}}"""));
+        await Assert.ThrowsAsync<RateLimitException>(() => AskGemini(429, """{"error":{"code":429,"status":"RESOURCE_EXHAUSTED"}}"""));
+        await Assert.ThrowsAsync<ModelUnavailableException>(() => AskGemini(429, """{"error":{"code":429,"details":[{"quotaId":"GenerateRequestsPerDayPerProjectPerModel-FreeTier"}]}}"""));
+        await Assert.ThrowsAsync<ModelUnavailableException>(() => AskGemini(404, "{}"));
+        Assert.Contains("chave", (await Assert.ThrowsAsync<DomainException>(() => AskGemini(403, "{}"))).Message);
+        Assert.Contains("limite de tokens", (await Assert.ThrowsAsync<DomainException>(() => AskGemini(200, """{"candidates":[{"content":{},"finishReason":"MAX_TOKENS"}]}"""))).Message);
+        Assert.Contains("SAFETY", (await Assert.ThrowsAsync<DomainException>(() => AskGemini(200, """{"promptFeedback":{"blockReason":"SAFETY"}}"""))).Message);
+    }
 }
