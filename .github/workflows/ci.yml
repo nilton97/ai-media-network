@@ -70,6 +70,11 @@ jobs:
           key=$(grep '^API_KEY=' .env | cut -d= -f2)
           test "$(curl -fsS -H "Authorization: Bearer $key" http://127.0.0.1:8080/api/v1/channels | jq length)" = 19
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/api/v1/channels)" = 401
+      - name: Um formulário antigo ou uma sessão acabada levam a uma página que abre
+        run: |
+          test "$(curl -s -o /dev/null -w '%{redirect_url}' -X POST http://127.0.0.1:8080/acoes/videos)" = 'http://127.0.0.1:8080/entrar?ReturnUrl=%2F'
+          curl -s http://127.0.0.1:8080/acoes/nada | grep -q 'Voltar ao início'
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -d 'email=a@b.pt&password=x' http://127.0.0.1:8080/entrar)" = 302
       - name: O serviço de media ligou-se à fila
         run: timeout 90 sh -c 'until docker compose logs media | grep -q "de epis"; do sleep 3; done'
       - name: Produz um episódio curto dentro da imagem

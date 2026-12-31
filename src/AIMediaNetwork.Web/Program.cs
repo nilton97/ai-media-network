@@ -36,6 +36,7 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         o.Cookie.SameSite = SameSiteMode.Lax;
         o.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
         o.Events.OnValidatePrincipal = Accounts.ValidateAsync;
+        o.Events.OnRedirectToLogin = Recovery.ToLoginAsync;
     })
     .AddScheme<AuthenticationSchemeOptions, ApiKeyAuthentication>(ApiKeyAuthentication.Scheme_, null);
 
@@ -77,10 +78,12 @@ app.Use(async (context, next) =>
     await next();
 });
 app.UseStaticFiles();
+app.UseWhen(Recovery.IsPage, pages => pages.UseStatusCodePages(Recovery.ExplainAsync));
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseRateLimiter();
 app.UseAntiforgery();
+app.Use(Recovery.OldFormAsync);
 app.MapHealthChecks("/saude");
 app.MapApi();
 app.MapAccounts();
